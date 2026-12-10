@@ -10,7 +10,7 @@ The name "稿台" is Chinese for *drafting table* — the surface where a design
 
 ```bash
 cd ComfyUI/custom_nodes
-git clone https://github.com/yamagata2024/ComfyUI-Draftbench
+git clone https://github.com/miantiao2025-crypto/ComfyUI-Draftbench
 ```
 
 Restart ComfyUI. Nodes appear under the **稿台 / Draftbench** category. No extra `pip install` needed — it only uses what the ComfyUI portable build already ships (requests, Pillow, numpy, av, torchaudio).

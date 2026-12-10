@@ -1,0 +1,187 @@
+"""HTTP 客户端：统一超时、重试、代理与错误信息。
+
+依赖 requests（ComfyUI 自带），不引入额外库。
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from typing import Any, Dict, Iterable, Optional
+
+import requests
+
+from .config import APIConfig
+
+# 这些状态码值得重试（限流 / 网关抖动 / 服务端临时故障）
+_RETRY_STATUS = {408, 409, 425, 429, 500, 502, 503, 504}
+
+_PREFIX = "[稿台]"
+
+
+def log(msg: str) -> None:
+    print(f"{_PREFIX} {msg}", flush=True)
+
+
+class APIError(Exception):
+    """接口层错误，消息里保留状态码与上游返回体，方便定位。"""
+
+    def __init__(self, message: str, status: Optional[int] = None, body: str = ""):
+        super().__init__(message)
+        self.status = status
+        self.body = body
+
+
+def new_session(cfg: APIConfig) -> requests.Session:
+    """只配代理，不设默认 Content-Type —— 否则 multipart 的 boundary 会被覆盖。"""
+    session = requests.Session()
+    if cfg.proxy:
+        session.proxies.update({"http": cfg.proxy, "https": cfg.proxy})
+    return session
+
+
+def _interrupted() -> None:
+    """让长轮询在用户点「取消」时尽快退出。
+
+    throw_exception_if_processing_interrupted 会抛出 ComfyUI 的中断异常，
+    这里不捕获，交给框架处理。
+    """
+    try:
+        import comfy.model_management as mm
+    except ImportError:
+        return
+    mm.throw_exception_if_processing_interrupted()
+
+
+def _body_text(resp: requests.Response, limit: int = 1200) -> str:
+    try:
+        text = resp.text or ""
+    except Exception:
+        return ""
+    return text[:limit]
+
+
+def _error_message(resp: requests.Response) -> str:
+    """尽量从上游 JSON 里取出人类可读的错误描述。"""
+    body = _body_text(resp, 2000)
+    try:
+        data = resp.json()
+    except Exception:
+        return body
+    if isinstance(data, dict):
+        err = data.get("error")
+        if isinstance(err, dict):
+            for key in ("message", "msg", "detail"):
+                if err.get(key):
+                    return str(err[key])
+        if isinstance(err, str) and err:
+            return err
+        for key in ("message", "msg", "detail", "error_msg"):
+            if data.get(key):
+                return str(data[key])
+    return body
+
+
+def _sleep_backoff(cfg: APIConfig, attempt: int) -> None:
+    time.sleep(min(20.0, 1.5 ** attempt))
+
+
+def _send(session: requests.Session, cfg: APIConfig, method: str, url: str, **kwargs) -> requests.Response:
+    last_exc: Exception | None = None
+    attempts = cfg.max_retries + 1
+    for attempt in range(attempts):
+        _interrupted()
+        try:
+            resp = session.request(method, url, timeout=cfg.timeout, **kwargs)
+        except requests.ReadTimeout as exc:
+            # 读超时说明请求已经发出去、可能正在上游计费运行，重发就是重复扣费；
+            # 这类情况只报错不重试，让用户自己决定调大超时还是降低分辨率。
+            raise APIError(
+                f"等待 {url} 响应超时（{cfg.timeout}s）。请求可能仍在网关侧执行，"
+                "已停止重试以免重复计费。可调大「超时(秒)」或降低分辨率后重跑。"
+            ) from exc
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            last_exc = exc
+            if attempt < attempts - 1:
+                log(f"网络异常，{method} {url} 第 {attempt + 1} 次失败：{exc}，准备重试")
+                _sleep_backoff(cfg, attempt)
+                continue
+            raise APIError(f"请求 {url} 失败：{exc}") from exc
+
+        if resp.status_code < 400:
+            return resp
+
+        # 4xx 里只有限流类值得重试，鉴权/参数错误直接报错
+        if resp.status_code in _RETRY_STATUS and attempt < attempts - 1:
+            log(f"HTTP {resp.status_code}，{method} {url} 重试中（{attempt + 1}/{attempts - 1}）")
+            _sleep_backoff(cfg, attempt)
+            continue
+
+        raise APIError(
+            f"{method} {url} 返回 HTTP {resp.status_code}：{_error_message(resp)}",
+            status=resp.status_code,
+            body=_body_text(resp),
+        )
+
+    raise APIError(f"请求 {url} 未成功：{last_exc}")
+
+
+def request_json(
+    session: requests.Session,
+    cfg: APIConfig,
+    method: str,
+    url: str,
+    payload: Optional[Dict[str, Any]] = None,
+    headers: Optional[Dict[str, str]] = None,
+) -> Dict[str, Any]:
+    """发送 JSON 请求并返回解析后的 dict。"""
+    body = json.dumps(payload, ensure_ascii=False) if payload is not None else None
+    resp = _send(session, cfg, method, url, data=body, headers=cfg.headers(headers, json_body=True))
+    if not resp.content:
+        return {}
+    try:
+        return resp.json()
+    except ValueError as exc:
+        raise APIError(f"{url} 返回的不是 JSON：{_body_text(resp, 400)}") from exc
+
+
+def request_multipart(
+    session: requests.Session,
+    cfg: APIConfig,
+    method: str,
+    url: str,
+    data: Dict[str, Any],
+    files: Iterable[tuple],
+    headers: Optional[Dict[str, str]] = None,
+) -> Dict[str, Any]:
+    """multipart/form-data 请求，用于 /images/edits 这类需要上传文件的接口。"""
+    # Content-Type 交给 requests 自动生成，否则 boundary 会丢
+    hdrs = cfg.headers(headers, json_body=False)
+    hdrs.pop("Content-Type", None)
+    clean = {k: ("" if v is None else (str(v).lower() if isinstance(v, bool) else str(v))) for k, v in data.items()}
+    resp = _send(session, cfg, method, url, data=clean, files=list(files), headers=hdrs)
+    if not resp.content:
+        return {}
+    try:
+        return resp.json()
+    except ValueError as exc:
+        raise APIError(f"{url} 返回的不是 JSON：{_body_text(resp, 400)}") from exc
+
+
+def download_bytes(session: requests.Session, cfg: APIConfig, url: str, max_mb: float = 512.0) -> bytes:
+    """下载远端素材（图片 / 视频），带体积上限保护。"""
+    hdrs = cfg.headers(json_body=False)
+    hdrs.pop("Content-Type", None)
+    # 走 CDN 的签名地址通常不需要鉴权头，但带上一般无害
+    resp = _send(session, cfg, "GET", url, headers=hdrs, stream=True)
+    limit = int(max_mb * 1024 * 1024)
+    chunks: list[bytes] = []
+    total = 0
+    for chunk in resp.iter_content(chunk_size=1 << 16):
+        if not chunk:
+            continue
+        total += len(chunk)
+        if total > limit:
+            raise APIError(f"下载 {url} 超过 {max_mb:.0f}MB 上限，已中止")
+        chunks.append(chunk)
+    return b"".join(chunks)

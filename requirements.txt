@@ -1,0 +1,9 @@
+# 四个节点用到的库在 ComfyUI 便携版里都已自带，通常无需再装。
+# 下面按功能列出，缺哪个补哪个即可。
+
+requests>=2.28      # HTTP 请求（ComfyUI 自带）
+Pillow>=9.0         # 图像编解码（自带）
+numpy>=1.23         # 张量转换（自带）
+torch               # 自带
+av>=10.0            # 视频解码抽帧，Load Video / Save Video 同款依赖（0.47 自带）
+torchaudio          # 音频写 wav（自带；缺失时会自动降级为 wave 模块手写 PCM）

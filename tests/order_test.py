@@ -1,0 +1,47 @@
+"""检查控件顺序：已有控件的位置不许动，新控件只能追加在 advanced 之后。"""
+
+import importlib.util
+import os
+import sys
+
+PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, sys.argv[1] if len(sys.argv) > 1 else r"I:\ComfyUI\ComfyUI")
+
+spec = importlib.util.spec_from_file_location("pkg_order", os.path.join(PKG, "__init__.py"), submodule_search_locations=[PKG])
+mod = importlib.util.module_from_spec(spec)
+sys.modules["pkg_order"] = mod
+spec.loader.exec_module(mod)
+
+# v1.3 起允许出现在 advanced 之后的追加项
+TAIL_ALLOWED = {"aspect", "generate_audio", "media_layout", "video_urls", "audio_urls", "custom_width", "custom_height", "transparent", "markup", "resume_task_id"}
+
+ok = True
+for name, cls in mod.NODE_CLASS_MAPPINGS.items():
+    if getattr(cls, "NO_ADVANCED", False):
+        print(f"{name:16} 无 advanced 分组，跳过顺序检查")
+        continue
+    optional = list(cls.INPUT_TYPES()["optional"])
+    flag = "advanced" in optional
+    tail = optional[optional.index("advanced") + 1:] if flag else []
+    bad = [k for k in tail if k not in TAIL_ALLOWED]
+    print(f"{name:16} 可选 {len(optional):2} 项  含 advanced={flag}  advanced 之后={tail}")
+    if not flag or bad:
+        ok = False
+        if bad:
+            print(f"  !! 这些控件插到了 advanced 之后，会导致旧工作流错位：{bad}")
+
+# 函数签名必须能接住 advanced（否则 ComfyUI 传参会 TypeError）
+import inspect
+
+for name, cls in mod.NODE_CLASS_MAPPINGS.items():
+    if getattr(cls, "NO_ADVANCED", False):
+        continue
+    sig = inspect.signature(getattr(cls(), cls.FUNCTION))
+    has = "advanced" in sig.parameters or any(p.kind == p.VAR_KEYWORD for p in sig.parameters.values())
+    print(f"{name:16} 执行函数 {cls.FUNCTION} 接受 advanced = {has}")
+    if not has:
+        ok = False
+
+print("\nWEB_DIRECTORY =", mod.WEB_DIRECTORY, "| 目录存在 =", os.path.isdir(os.path.join(PKG, "web")))
+print("\n顺序检查通过。" if ok else "\n顺序检查失败。")
+sys.exit(0 if ok else 1)

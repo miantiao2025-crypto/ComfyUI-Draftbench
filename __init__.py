@@ -1,0 +1,42 @@
+"""ComfyUI-Draftbench
+
+一组通过 OpenAI 兼容接口调用外部模型的节点：
+1. 稿台 配置
+2. 文本生成（可选图像 / 视频输入）
+3. 图像生成（可选参考图，多图动态接入）
+4. 视频生成（多图含首尾帧 / 多视频 / 多音频，动态接入）
+5. 提示词（@ 素材）：写提示词时用 @图1 / @视频1 引用接入的素材
+6. 预览：暂存文本 / 图像，可保持上次内容
+7. 设计稿导出：透明背景图 → .psd / .ai，带浏览器下载按钮
+8. 长图拼接：一张 N 连图沿竖缝切开，纵向拼成详情页长图
+9. 版式框：画布上框位置 → `<bbox>` 提示词 + 等大透明标记图（markup）
+"""
+
+from .nodes import NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS
+
+__version__ = "2.0.0"
+
+# 前端扩展：中文控件名 + 按模式折叠无关参数
+WEB_DIRECTORY = "./web"
+
+__all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY", "__version__"]
+
+# 下载路由：导出节点存好的 .psd / .ai 通过 /draftbench/download 直接落到浏览器
+try:
+    from .draftbench.download import register_routes as _register_download_routes
+
+    _DOWNLOAD_ROUTES = _register_download_routes()
+except Exception as _exc:  # 单测 / 非 ComfyUI 环境
+    _DOWNLOAD_ROUTES = False
+    print(f"[稿台] 下载路由未注册：{_exc}", flush=True)
+
+# 预览面板回读路由：刷新页面后 /draftbench/preview_state 把上次的文本取回来
+try:
+    from .draftbench.preview_api import register_routes as _register_preview_routes
+
+    _PREVIEW_ROUTES = _register_preview_routes()
+except Exception as _exc:  # 单测 / 非 ComfyUI 环境
+    _PREVIEW_ROUTES = False
+    print(f"[稿台] 预览状态路由未注册：{_exc}", flush=True)
+
+print(f"[稿台] 已加载 {len(NODE_CLASS_MAPPINGS)} 个节点 (v{__version__})", flush=True)

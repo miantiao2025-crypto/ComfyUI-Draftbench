@@ -1,0 +1,18 @@
+[project]
+name = "comfyui-draftbench"
+version = "2.0.0"
+description = "Ten nodes from prompt to deliverable design file: layered PSD/AI export, layout boxes, long-image stitching, pixel-accurate compositing."
+license = { file = "LICENSE" }
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/miantiao2025-crypto/ComfyUI-Draftbench"
+"Bug Tracker" = "https://github.com/miantiao2025-crypto/ComfyUI-Draftbench/issues"
+
+[tool.comfy]
+PublisherId = "miantiao2025-crypto"
+DisplayName = "稿台 Draftbench"
+Icon = ""
+requires-comfyui = ">=0.3.60"

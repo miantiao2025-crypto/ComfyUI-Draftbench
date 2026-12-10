@@ -694,6 +694,19 @@ def check_layout_node(pkg):
     assert tuple(mask.shape) == (640, 480), mask.shape
     assert json.loads(layout_text)["width"] == 480, layout_text[:120]
 
+    # 底图必须一起透传，并且排在 batch 第 1 张（@图1 = 底图）
+    ref = torch.rand(1, 640, 480, 3)
+    passed = node.build(
+        editor_state=editor_state, width=1024, height=1024, background=bg, image=ref
+    )["result"][5]
+    assert tuple(passed.shape) == (2, 640, 480, 3), passed.shape
+    assert torch.allclose(passed[0], bg[0], atol=1e-2), "第 1 张必须是底图"
+    assert torch.allclose(passed[1], ref[0], atol=1e-2), "素材应顺延到第 2 张"
+
+    # 只接底图、没接素材：透传 1 张，不报错
+    only_bg = node.build(editor_state=editor_state, background=bg)["result"][5]
+    assert tuple(only_bg.shape) == (1, 640, 480, 3), only_bg.shape
+
     # 纯翻译：喂原生节点的 bboxes（像素）与 elements（0~999 [ymin,xmin,ymax,xmax]）
     native = [[{"x": 0, "y": 0, "width": 512, "height": 512, "metadata": {"type": "obj", "desc": "左"}}]]
     assert "<bbox>" in node.build(editor_state=[], width=1024, height=1024, bboxes=native)["result"][0]

@@ -8,7 +8,10 @@
 - `markup`  —— 与原图等大的透明覆盖层（非透明处 = 可编辑区域），接图像节点的 markup；
 - `mask`    —— markup 的 alpha，配导出节点存成 PNG；
 - `layout`  —— 每框的像素框 / 归一化框 / 文字 / 描述，JSON；
-- `preview` —— 压暗背景上的画框示意，纯给人看。
+- `preview` —— 压暗背景上的画框示意，纯给人看；
+- `images`  —— 透传给下游图像节点的参考图 batch：**接进 background 的底图排第 1 张
+  （@图1）**，素材按 image / image_2 / image_3… 顺延。底图必须进模型，
+  否则生成图里没有原画面的构图和背景。
 
 也可以不画：接原生节点输出的 `bboxes`（或 elements），当纯翻译节点用。
 """
@@ -97,7 +100,7 @@ class DraftbenchLayoutNode:
                     "IMAGE",
                     {
                         "tooltip": "素材图（logo / 产品图 / 参考图）：接上后可在「提示词开头」里用 @图1 指代，"
-                        "素材会从 images 输出原样透传给下游图像节点",
+                        "底图与素材都会从 images 输出透传给下游图像节点，底图排第 1 张（@图1）",
                     },
                 ),
             },
@@ -118,16 +121,27 @@ class DraftbenchLayoutNode:
         grid_w = max(64, int(width or 1024))
         grid_h = max(64, int(height or 1024))
 
+        bg_pil = None
+        if torch.is_tensor(background) and background.ndim >= 3 and int(background.shape[0]) > 0:
+            bg_pil = tensor_to_pil(background[0])
+
         # 素材图：image / image_2 / image_3… 合并成一个 batch（与图像节点同一套规则）
         images = DraftbenchImageNode._merge_reference_images(image, kwargs)
+
+        # 底图排在最前面一起透传：接进 background 的那张就是「要改的图」，
+        # 模型必须看到它才能保留构图与背景。所以 @图1 = 底图，素材从 @图2 起。
+        if bg_pil is not None:
+            bg_tensor = pil_to_tensor(bg_pil)
+            if torch.is_tensor(images) and int(images.shape[0]) > 0:
+                images = torch.cat([bg_tensor, images], dim=0)
+            else:
+                images = bg_tensor
+            log("版式框：底图已排在素材第 1 张（@图1），素材顺延到 @图2 起")
+
         ref_count = int(images.shape[0]) if torch.is_tensor(images) else 0
 
         # 「提示词开头」里的 @图N：按实际接入张数规范化，没接素材就按原文保留并提示
         prompt_prefix = resolve_with_log(prompt_prefix or "", {"图": ref_count}, log)
-
-        bg_pil = None
-        if torch.is_tensor(background) and background.ndim >= 3 and int(background.shape[0]) > 0:
-            bg_pil = tensor_to_pil(background[0])
 
         # 框是按画布网格画的；标记图要跟真正要编辑的那张图等大
         target_w, target_h = (bg_pil.size if bg_pil is not None else (grid_w, grid_h))
@@ -156,8 +170,10 @@ class DraftbenchLayoutNode:
         preview = pil_to_tensor(preview_pil)
 
         status = f"{len(regions)} 个框 · {coord_mode} · 标记图 {target_w}x{target_h}"
-        if ref_count:
-            status += f" · 素材 {ref_count} 张"
+        if bg_pil is not None and ref_count:
+            status += f" · 透传 {ref_count} 张（@图1=底图）"
+        elif ref_count:
+            status += f" · 透传 {ref_count} 张"
         log(f"版式框：{status}")
 
         ui = {

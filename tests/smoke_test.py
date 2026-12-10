@@ -707,6 +707,14 @@ def check_layout_node(pkg):
     only_bg = node.build(editor_state=editor_state, background=bg)["result"][5]
     assert tuple(only_bg.shape) == (1, 640, 480, 3), only_bg.shape
 
+    # 素材与底图尺寸不同（实机 1920 vs 2304）：按底图尺寸缩放后拼接，不能报错
+    odd = torch.rand(1, 200, 320, 3)
+    mixed = node.build(
+        editor_state=editor_state, background=bg, image=odd, image_2=odd
+    )["result"][5]
+    assert tuple(mixed.shape) == (3, 640, 480, 3), mixed.shape
+    assert torch.allclose(mixed[0], bg[0], atol=1e-2), "第 1 张仍是底图"
+
     # 纯翻译：喂原生节点的 bboxes（像素）与 elements（0~999 [ymin,xmin,ymax,xmax]）
     native = [[{"x": 0, "y": 0, "width": 512, "height": 512, "metadata": {"type": "obj", "desc": "左"}}]]
     assert "<bbox>" in node.build(editor_state=[], width=1024, height=1024, bboxes=native)["result"][0]

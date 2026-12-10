@@ -27,6 +27,20 @@ from ..draftbench.mentions import resolve_with_log
 from .image_node import DraftbenchImageNode
 
 
+def _resize_batch(tensor: torch.Tensor, height: int, width: int) -> torch.Tensor:
+    """把 (N,H,W,C) 的 batch 统一缩放到 height×width；尺寸已一致就原样返回。"""
+    t = tensor if tensor.ndim == 4 else tensor.unsqueeze(0)
+    if int(t.shape[1]) == height and int(t.shape[2]) == width:
+        return t
+    scaled = torch.nn.functional.interpolate(
+        t.permute(0, 3, 1, 2).float(),
+        size=(height, width),
+        mode="bilinear",
+        antialias=True,
+    ).permute(0, 2, 3, 1)
+    return scaled.clamp(0.0, 1.0).to(t.dtype)
+
+
 class DraftbenchLayoutNode:
     """画布画框 → `<bbox>` 提示词 + 等大透明标记图。"""
 
@@ -130,9 +144,19 @@ class DraftbenchLayoutNode:
 
         # 底图排在最前面一起透传：接进 background 的那张就是「要改的图」，
         # 模型必须看到它才能保留构图与背景。所以 @图1 = 底图，素材从 @图2 起。
+        # 底图与素材尺寸常常不同（实机：底图 1920、素材 2304），必须统一到
+        # 底图尺寸再拼，否则 torch.cat 直接报 size mismatch。
         if bg_pil is not None:
             bg_tensor = pil_to_tensor(bg_pil)
+            bg_h, bg_w = int(bg_tensor.shape[1]), int(bg_tensor.shape[2])
             if torch.is_tensor(images) and int(images.shape[0]) > 0:
+                origin = tuple(int(v) for v in images.shape[1:3])
+                images = _resize_batch(images, bg_h, bg_w)
+                if origin != (bg_h, bg_w):
+                    log(
+                        f"版式框：素材 {origin[1]}x{origin[0]} 与底图 {bg_w}x{bg_h} 不一致，"
+                        f"已按底图尺寸缩放后透传"
+                    )
                 images = torch.cat([bg_tensor, images], dim=0)
             else:
                 images = bg_tensor

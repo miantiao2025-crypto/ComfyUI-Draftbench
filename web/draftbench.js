@@ -18,6 +18,7 @@ const LABELS = {
     base_url: "接口地址",
     api_key: "密钥",
     api_key_file: "密钥文件",
+    key_name: "Key名称",
     timeout: "超时(秒)",
     max_retries: "重试次数",
     proxy: "代理地址",
@@ -501,6 +502,53 @@ function migrateCustomSize(node, raw) {
   );
 }
 
+// ---------------------------------------------------------------- Key名称（v2.1.0）
+/**
+ * 配置节点的「Key名称」是 Python 侧的原生 COMBO，候选来自密钥文件里的命名条目。
+ * 这里只做两件事，都不碰控件顺序：
+ *   1. 改完密钥文件、或换了「密钥文件」路径后，不必刷新浏览器，从 /draftbench/keys 同步候选
+ *   2. 选中某个名称时，把「接口地址」同步成该条目里的地址——和 Python 侧的取值规则一致
+ */
+const KEY_NAME_WIDGET = "key_name";
+const NO_KEY_NAME = "（不按名称）";
+
+function widgetByName(node, name) {
+  return (node.widgets || []).find((w) => w.name === name);
+}
+
+function syncKeyNameOptions(node) {
+  const fileWidget = widgetByName(node, "api_key_file");
+  const explicit = String(fileWidget?.value ?? "").trim();
+  const url = explicit ? `/draftbench/keys?file=${encodeURIComponent(explicit)}` : "/draftbench/keys";
+  return fetch(url, { cache: "no-store" })
+    .then((resp) => (resp.ok ? resp.json() : null))
+    .then((data) => {
+      if (!data) return null;
+      node.__dbKeys = data.entries || {};
+      const widget = widgetByName(node, KEY_NAME_WIDGET);
+      if (!widget || !Array.isArray(widget.options?.values)) return data;
+      const options = Array.isArray(data.options) && data.options.length ? data.options : [NO_KEY_NAME];
+      const keep = options.includes(widget.value) ? widget.value : options[0];
+      widget.options.values = options;
+      if (keep !== widget.value) widget.value = keep;
+      node.setDirtyCanvas?.(true, true);
+      return data;
+    })
+    .catch(() => null);
+}
+
+function applyKeyEntryToBaseUrl(node) {
+  const widget = widgetByName(node, KEY_NAME_WIDGET);
+  const base = widgetByName(node, "base_url");
+  if (!widget || !base) return;
+  const entry = (node.__dbKeys || {})[String(widget.value ?? "")];
+  if (!entry || !entry.base_url) return;
+  if (String(base.value ?? "").trim() === entry.base_url) return;
+  base.value = entry.base_url;
+  node.setDirtyCanvas?.(true, true);
+  console.info(`[稿台] 已按 Key名称「${widget.value}」把接口地址同步为 ${entry.base_url}`);
+}
+
 app.registerExtension({
   name: "Draftbench.Layout",
 
@@ -528,6 +576,9 @@ app.registerExtension({
       setTimeout(() => {
         try {
           refresh(node, true);
+          if (type === "DraftbenchConfig") {
+            syncKeyNameOptions(node).then(() => applyKeyEntryToBaseUrl(node));
+          }
         } catch (e) {
           console.warn("[稿台] 初始化面板失败", e);
         }
@@ -562,11 +613,34 @@ app.registerExtension({
       const result = onWidgetChanged?.apply(this, arguments);
       try {
         applyVisibility(this);
+        if (type === "DraftbenchConfig") {
+          const name = typeof arguments[0] === "string" ? arguments[0] : arguments[0]?.name;
+          if (name === KEY_NAME_WIDGET) applyKeyEntryToBaseUrl(this);
+          if (name === "api_key_file") syncKeyNameOptions(this).then(() => applyKeyEntryToBaseUrl(this));
+        }
       } catch (e) {
         /* 静默 */
       }
       return result;
     };
+
+    if (type === "DraftbenchConfig") {
+      const onGetExtraMenuOptions = nodeType.prototype.getExtraMenuOptions;
+      nodeType.prototype.getExtraMenuOptions = function (canvas, options) {
+        const result = onGetExtraMenuOptions?.apply(this, arguments);
+        try {
+          if (Array.isArray(options)) {
+            options.push({
+              content: "刷新 Key 名称列表（稿台）",
+              callback: () => syncKeyNameOptions(this),
+            });
+          }
+        } catch (e) {
+          /* 静默 */
+        }
+        return result;
+      };
+    }
 
     const onConnectionsChange = nodeType.prototype.onConnectionsChange;
     nodeType.prototype.onConnectionsChange = function (slotType) {

@@ -21,6 +21,24 @@ ENV_KEY_FILE = "DRAFTBENCH_KEY_FILE"
 # 常见中转站 / 官方地址，仅作为 README 里的提示，不参与逻辑
 DEFAULT_BASE_URL = "https://api.openai.com/v1"
 
+# 「Key名称」下拉里那个「不用名称」的选项值。工作流里存的就是这串字。
+NO_KEY_NAME = "（不按名称）"
+
+# 密钥条目里允许出现的字段写法（比较前会统一小写、去掉空格 / 下划线 / 连字符）。
+_FIELD_BASE = {"baseurl", "url", "endpoint", "apiurl", "接口地址", "地址", "接口"}
+_FIELD_KEY = {"apikey", "key", "token", "secret", "密钥", "key值"}
+_FIELD_NAME = {"key名称", "名称", "name", "title"}
+
+
+@dataclass
+class KeyEntry:
+    """密钥文件里的一条配置：名字 + 接口地址 + 密钥。"""
+
+    name: str = ""
+    base_url: str = ""
+    api_key: str = ""
+    source: str = ""
+
 
 @dataclass
 class APIConfig:
@@ -84,36 +102,157 @@ def key_file_candidates(explicit: str = "") -> list[str]:
     return out
 
 
-def read_key_file(path: str) -> str:
-    """读一个密钥文件：跳过空行与 # 注释，容忍 `KEY=xxx`、引号、BOM。"""
+def _norm_field(text: str) -> str:
+    """字段名归一：小写、去掉空格 / 下划线 / 连字符。"""
+    return "".join(ch for ch in str(text or "").strip().lower() if ch not in " _-　")
+
+
+def _clean_value(text: str) -> str:
+    return str(text or "").strip().strip("\"'").strip()
+
+
+def parse_key_entries(text: str, source: str = "") -> list:
+    """解析密钥文件文本，返回 KeyEntry 列表。
+
+    支持两种写法，可混用：
+
+        [主网关]                      # 方括号里是 Key名称
+        接口地址 = https://x.com/v1
+        密钥 = crr_xxx
+
+        sk-xxx                        # 老写法：裸密钥，没有名字
+
+    也接受 `base_url` / `api_key` / `name` 等英文字段名，空行与 # 注释会被跳过。
+    """
+    entries: list = []
+    current = None
+
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line or line[0] in "#;":
+            continue
+
+        if line.startswith("[") and line.endswith("]"):
+            current = KeyEntry(name=_clean_value(line[1:-1]), source=source)
+            entries.append(current)
+            continue
+
+        if "=" in line:
+            head, _, tail = line.partition("=")
+            field = _norm_field(head)
+            value = _clean_value(tail)
+            if current is None:
+                if field in _FIELD_NAME:
+                    current = KeyEntry(name=value, source=source)
+                    entries.append(current)
+                    continue
+                current = KeyEntry(source=source)
+                entries.append(current)
+            if field in _FIELD_BASE:
+                current.base_url = value
+            elif field in _FIELD_KEY:
+                current.api_key = value
+            elif field in _FIELD_NAME:
+                current.name = value
+            else:
+                # 老写法 `KEY=xxx` / `OPENAI_API_KEY=xxx`：认不出字段名就把值当密钥
+                current.api_key = current.api_key or value
+            continue
+
+        # 没有等号的裸行
+        if current is None:
+            current = KeyEntry(source=source)
+            entries.append(current)
+        if line.startswith(("http://", "https://")) and not current.base_url:
+            current.base_url = _clean_value(line)
+        elif not current.api_key:
+            current.api_key = _clean_value(line)
+        else:
+            # 当前条目已经填过密钥，这一行就当成一条新的无名密钥
+            current = KeyEntry(api_key=_clean_value(line), source=source)
+            entries.append(current)
+
+    return [e for e in entries if e.name or e.api_key or e.base_url]
+
+
+def parse_key_entries_file(path: str) -> list:
     try:
         with open(path, "r", encoding="utf-8-sig") as handle:
-            for line in handle:
-                text = line.strip()
-                if not text or text.startswith("#"):
-                    continue
-                if "=" in text:
-                    head, _, tail = text.partition("=")
-                    if head.strip().replace("_", "").isalnum():
-                        text = tail.strip()
-                return text.strip().strip("\"'").strip()
+            return parse_key_entries(handle.read(), source=path)
     except (OSError, UnicodeDecodeError):
-        return ""
+        return []
+
+
+def load_key_entries(explicit: str = "") -> list:
+    """读密钥文件里的条目。
+
+    指定了路径就只读那一个文件；没指定则按候选顺序读全部，同名条目以先出现的为准。
+    """
+    if (explicit or "").strip():
+        paths = [os.path.expanduser(explicit.strip())]
+    else:
+        paths = key_file_candidates()
+
+    out: list = []
+    seen = set()
+    for path in paths:
+        if not os.path.isfile(path):
+            continue
+        for entry in parse_key_entries_file(path):
+            key = entry.name or f"__unnamed__{len(out)}"
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(entry)
+    return out
+
+
+def normalize_key_name(value) -> str:
+    text = str(value or "").strip()
+    return "" if text == NO_KEY_NAME else text
+
+
+def key_name_options(explicit: str = "") -> list:
+    """「Key名称」下拉的候选值。第一个永远是「不按名称」。"""
+    names = [e.name for e in load_key_entries(explicit) if e.name]
+    return [NO_KEY_NAME] + names
+
+
+def find_key_entry(name, explicit: str = "") -> "KeyEntry | None":
+    want = normalize_key_name(name)
+    if not want:
+        return None
+    for entry in load_key_entries(explicit):
+        if entry.name == want:
+            return entry
+    return None
+
+
+def read_key_file(path: str) -> str:
+    """读一个密钥文件，返回第一条可用密钥（老接口保持兼容）。"""
+    for entry in parse_key_entries_file(path):
+        if entry.api_key:
+            return entry.api_key
     return ""
 
 
-def resolve_api_key_with_source(raw: str, key_file: str = "") -> tuple[str, str]:
-    """按「节点输入 > 本地文件 > 环境变量」取密钥，同时返回来源说明，便于日志排查。"""
+def resolve_api_key_with_source(raw: str, key_file: str = "", key_name: str = "") -> tuple[str, str]:
+    """按「节点输入 > 指定的 Key名称 > 文件里的条目 > 环境变量」取密钥，并说明来源。"""
     key = (raw or "").strip()
     if key:
         return key, "节点输入"
 
+    entry = find_key_entry(key_name, key_file)
+    if entry and entry.api_key:
+        return entry.api_key, f"文件 {entry.source} · Key名称「{entry.name}」"
+
     for path in key_file_candidates(key_file):
         if not os.path.isfile(path):
             continue
-        found = read_key_file(path)
-        if found:
-            return found, f"文件 {path}"
+        for item in parse_key_entries_file(path):
+            if item.api_key:
+                tag = f" · Key名称「{item.name}」" if item.name else ""
+                return item.api_key, f"文件 {path}{tag}"
 
     for name in _ENV_KEYS:
         val = os.environ.get(name, "").strip()
@@ -148,13 +287,20 @@ def build_config(
     proxy: str = "",
     extra_headers: str = "{}",
     key_file: str = "",
+    key_name: str = "",
 ) -> APIConfig:
-    base = (base_url or "").strip()
+    # 选了 Key名称 且条目里写了接口地址，就以条目为准（前端也会同步把地址填进控件）
+    entry = find_key_entry(key_name, key_file)
+    base = (entry.base_url if entry and entry.base_url else (base_url or "")).strip()
     if not base:
-        raise ConfigError("base_url 不能为空，例如 https://api.example.com/v1")
+        raise ConfigError(
+            "接口地址不能为空：在「接口地址」里填，或在密钥文件里给该 Key名称 配一行 base_url"
+        )
     if not base.startswith(("http://", "https://")):
-        raise ConfigError(f"base_url 需要以 http:// 或 https:// 开头，当前为：{base}")
-    key, source = resolve_api_key_with_source(api_key, key_file)
+        raise ConfigError(f"接口地址需要以 http:// 或 https:// 开头，当前为：{base}")
+    key, source = resolve_api_key_with_source(api_key, key_file, key_name)
+    if entry and entry.name and key and key == (api_key or "").strip():
+        source = f"节点输入（接口地址取自 Key名称「{entry.name}」）"
     return APIConfig(
         base_url=base,
         api_key=key,

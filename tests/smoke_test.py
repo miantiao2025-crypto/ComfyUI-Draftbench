@@ -117,18 +117,25 @@ def check_key_sources():
     finally:
         os.environ.pop(ENV_KEY_FILE, None)
 
+    # build_config 透传来源与优先级
+    cfg = build_config("https://gw.example.com/v1", api_key="", key_file=plain)
+    assert cfg.api_key == "sk-from-file-0001", cfg.api_key
+    assert "plain.txt" in cfg.api_key_source, cfg.api_key_source
+
     # 最后才是环境变量；DRAFTBENCH_API_KEY 优先于 COMFY_API_KEY
+    # 本机可能真的存在 ~/.draftbench/api_key，这里把候选路径固定成临时文件，避免受环境影响
+    import comfy_draftbench.draftbench.config as _cf
+
+    original_candidates = _cf.key_file_candidates
+    _cf.key_file_candidates = lambda explicit="": [os.path.join(tmp, "missing.txt")]
     old = {k: os.environ.get(k) for k in ("DRAFTBENCH_API_KEY", "COMFY_API_KEY")}
     try:
         os.environ["COMFY_API_KEY"] = "sk-env-comfy"
         os.environ["DRAFTBENCH_API_KEY"] = "sk-env-draftbench"
         key, source = resolve_api_key_with_source("", os.path.join(tmp, "missing.txt"))
         assert key == "sk-env-draftbench" and "DRAFTBENCH_API_KEY" in source, (key, source)
-        # build_config 透传来源与优先级
-        cfg = build_config("https://gw.example.com/v1", api_key="", key_file=plain)
-        assert cfg.api_key == "sk-from-file-0001", cfg.api_key
-        assert "plain.txt" in cfg.api_key_source, cfg.api_key_source
     finally:
+        _cf.key_file_candidates = original_candidates
         for name, value in old.items():
             if value is None:
                 os.environ.pop(name, None)
@@ -136,6 +143,75 @@ def check_key_sources():
                 os.environ[name] = value
 
     print("  [ok] 密钥三层来源（节点 > 文件 > 环境变量）")
+
+
+def check_key_entries():
+    """密钥文件的命名条目：Key名称 + 接口地址 + 密钥，并验证按名称选择。"""
+    import os
+    import tempfile
+
+    from comfy_draftbench.draftbench.config import (
+        NO_KEY_NAME,
+        build_config,
+        key_name_options,
+        load_key_entries,
+        parse_key_entries,
+    )
+
+    text = (
+        "# 稿台密钥配置\n"
+        "\n"
+        "[主网关]\n"
+        "接口地址 = https://gw-a.example.com/v1\n"
+        "密钥 = sk-main-0001\n"
+        "\n"
+        "[备用网关]\n"
+        "base_url = https://gw-b.example.com/v1\n"
+        "api_key = \"sk-backup-0002\"\n"
+        "Key名称 = 备用网关\n"
+        "\n"
+        "sk-anonymous-0003\n"
+    )
+    entries = parse_key_entries(text, source="demo.txt")
+    named = {e.name: e for e in entries if e.name}
+    assert list(named) == ["主网关", "备用网关"], list(named)
+    assert named["主网关"].base_url == "https://gw-a.example.com/v1", named["主网关"]
+    assert named["主网关"].api_key == "sk-main-0001", named["主网关"]
+    assert named["备用网关"].api_key == "sk-backup-0002", named["备用网关"]
+    anonymous = [e for e in entries if not e.name]
+    assert anonymous and anonymous[0].api_key == "sk-anonymous-0003", anonymous
+
+    # 老写法（只有一行密钥）仍然能解析成无名条目
+    plain = parse_key_entries("sk-only-0004\n")
+    assert len(plain) == 1 and plain[0].api_key == "sk-only-0004" and plain[0].name == "", plain
+
+    tmp = tempfile.mkdtemp(prefix="draftbench_entries_")
+    path = os.path.join(tmp, "api_key.txt")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+    assert key_name_options(path)[0] == NO_KEY_NAME, key_name_options(path)
+    assert "主网关" in key_name_options(path), key_name_options(path)
+    assert len([e for e in load_key_entries(path) if e.name]) == 2
+
+    # 按名称选中后，接口地址与密钥都取该条目
+    cfg = build_config("https://node.example.com/v1", key_file=path, key_name="主网关")
+    assert cfg.base_url == "https://gw-a.example.com/v1", cfg.base_url
+    assert cfg.api_key == "sk-main-0001", cfg.api_key
+    assert "主网关" in cfg.api_key_source, cfg.api_key_source
+
+    # 节点里填了密钥：密钥用节点的，接口地址仍按选中的条目走
+    cfg = build_config("https://node.example.com/v1", api_key="sk-node-9999", key_file=path, key_name="备用网关")
+    assert cfg.base_url == "https://gw-b.example.com/v1", cfg.base_url
+    assert cfg.api_key == "sk-node-9999", cfg.api_key
+    assert "备用网关" in cfg.api_key_source, cfg.api_key_source
+
+    # 不选名称：沿用节点里的地址；密钥按文件里第一条
+    cfg = build_config("https://node.example.com/v1", key_file=path, key_name=NO_KEY_NAME)
+    assert cfg.base_url == "https://node.example.com/v1", cfg.base_url
+    assert cfg.api_key == "sk-main-0001", cfg.api_key
+
+    print("  [ok] 密钥条目（Key名称 + 接口地址 + 密钥）")
 
 
 def check_media():
@@ -1487,6 +1563,7 @@ def main():
     print("[3/4] 配置与解析")
     check_config()
     check_key_sources()
+    check_key_entries()
     check_parsing()
     check_sizing()
 

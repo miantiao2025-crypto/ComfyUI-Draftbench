@@ -13,7 +13,7 @@ sys.modules["pkg_order"] = mod
 spec.loader.exec_module(mod)
 
 # v1.3 起允许出现在 advanced 之后的追加项
-TAIL_ALLOWED = {"aspect", "generate_audio", "media_layout", "video_urls", "audio_urls", "custom_width", "custom_height", "transparent", "markup", "resume_task_id", "api_key_file"}
+TAIL_ALLOWED = {"aspect", "generate_audio", "media_layout", "video_urls", "audio_urls", "custom_width", "custom_height", "transparent", "markup", "resume_task_id", "api_key_file", "key_name"}
 
 ok = True
 for name, cls in mod.NODE_CLASS_MAPPINGS.items():

@@ -14,7 +14,7 @@
 
 from .nodes import NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS
 
-__version__ = "2.0.3"
+__version__ = "2.1.0"
 
 # 前端扩展：中文控件名 + 按模式折叠无关参数
 WEB_DIRECTORY = "./web"
@@ -38,5 +38,14 @@ try:
 except Exception as _exc:  # 单测 / 非 ComfyUI 环境
     _PREVIEW_ROUTES = False
     print(f"[稿台] 预览状态路由未注册：{_exc}", flush=True)
+
+# 密钥条目路由：/draftbench/keys 把「Key名称」下拉的候选给前端
+try:
+    from .draftbench.keyfile_api import register_routes as _register_key_routes
+
+    _KEY_ROUTES = _register_key_routes()
+except Exception as _exc:  # 单测 / 非 ComfyUI 环境
+    _KEY_ROUTES = False
+    print(f"[稿台] 密钥条目路由未注册：{_exc}", flush=True)
 
 print(f"[稿台] 已加载 {len(NODE_CLASS_MAPPINGS)} 个节点 (v{__version__})", flush=True)

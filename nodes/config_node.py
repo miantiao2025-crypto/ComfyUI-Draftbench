@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..draftbench.config import DEFAULT_BASE_URL, build_config
+from ..draftbench.config import DEFAULT_BASE_URL, NO_KEY_NAME, build_config, key_name_options
 
 
 class DraftbenchConfigNode:
@@ -53,10 +53,16 @@ class DraftbenchConfigNode:
                     "multiline": False,
                     "tooltip": "密钥文件路径，如 D:\\keys\\gateway.txt。留空则依次找包目录 api_key.txt、ComfyUI 根目录 .draftbench_key、~/.draftbench/api_key",
                 }),
+                # v2.1.0：按名称选密钥文件里的整条配置（接口地址 + 密钥）
+                "key_name": ("COMBO", {
+                    "options": key_name_options(),
+                    "default": NO_KEY_NAME,
+                    "tooltip": "从密钥文件里选一条配置，接口地址与密钥一起生效；选了之后节点里的「接口地址」会被该条目覆盖",
+                }),
             },
         }
 
-    def build(self, base_url, api_key="", timeout=120, max_retries=2, proxy="", extra_headers="{}", advanced=False, api_key_file=""):
+    def build(self, base_url, api_key="", timeout=120, max_retries=2, proxy="", extra_headers="{}", advanced=False, api_key_file="", key_name=NO_KEY_NAME):
         cfg = build_config(
             base_url=base_url,
             api_key=api_key,
@@ -65,6 +71,7 @@ class DraftbenchConfigNode:
             proxy=proxy,
             extra_headers=extra_headers,
             key_file=api_key_file,
+            key_name=key_name,
         )
         masked = f"{cfg.api_key[:4]}***{cfg.api_key[-4:]}" if len(cfg.api_key) > 8 else ("已设置" if cfg.api_key else "未设置")
         source = cfg.api_key_source or "未找到"
@@ -72,6 +79,14 @@ class DraftbenchConfigNode:
             f"[稿台] 配置就绪：{cfg.base_url} | key={masked}（来源：{source}） | timeout={cfg.timeout}s",
             flush=True,
         )
+        if key_name and key_name != NO_KEY_NAME:
+            names = key_name_options(api_key_file)
+            if key_name not in names:
+                print(
+                    f"[稿台] 提示：密钥文件里没有 Key名称「{key_name}」，已回退到其它来源。"
+                    f"当前可用：{'、'.join(n for n in names if n != NO_KEY_NAME) or '无'}",
+                    flush=True,
+                )
         if not cfg.api_key:
             print(
                 "[稿台] 提示：没读到密钥。可在节点里填、填「密钥文件」路径，"

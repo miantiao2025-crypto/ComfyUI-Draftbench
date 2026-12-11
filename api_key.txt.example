@@ -1,3 +1,19 @@
-# 把本文件复制成同目录下的 api_key.txt，把下面这行的注释去掉并换成你的密钥。
-# 节点里的 api_key 留空时会自动读这里（优先级：节点输入 > 本文件 > 环境变量）。
-# sk-xxxxxxxxxxxxxxxxxxxxxxxx
+# ============================================================
+# 稿台 Draftbench 密钥配置示例
+# 复制本文件为同目录下的 api_key.txt，按需修改即可。
+# 节点里的「密钥」留空时会自动读这里；
+# 「Key名称」下拉会列出下面每一个 [方括号] 里的名字。
+# ============================================================
+
+# 一条命名配置：方括号里就是 Key名称，接口地址与密钥都能在这里写
+[主网关]
+接口地址 = https://api.creative-reasoning.com/unified/v1
+密钥 = crr_xxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+# 想再放一条备用网关，照这样写；字段名也可以写 base_url / api_key
+[备用网关]
+base_url = https://backup-gateway.example.com/v1
+api_key = sk-yyyyyyyyyyyyyyyyyyyyyyyy
+
+# 没名字的裸密钥也仍然支持（不填 Key名称 时，按文件里第一条可用密钥取）
+# sk-zzzzzzzzzzzzzzzzzzzzzzzz

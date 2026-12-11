@@ -25,7 +25,7 @@ sys.modules[sys_module_name] = module
 print(f"submodule_search_locations = {spec.submodule_search_locations}")
 spec.loader.exec_module(module)
 
-assert len(module.NODE_CLASS_MAPPINGS) == 10, module.NODE_CLASS_MAPPINGS
+assert len(module.NODE_CLASS_MAPPINGS) == 12, module.NODE_CLASS_MAPPINGS
 for key, cls in module.NODE_CLASS_MAPPINGS.items():
     schema = cls.INPUT_TYPES()
     print(f"  [ok] {key} → {cls.RETURN_TYPES}")

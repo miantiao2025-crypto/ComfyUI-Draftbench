@@ -264,6 +264,28 @@ def _round_mask(size: tuple[int, int], radius: int) -> Image.Image:
     return mask
 
 
+def resize_rgba(img: Image.Image, size: tuple[int, int], resample=Image.LANCZOS) -> Image.Image:
+    """按「预乘 alpha」缩放 RGBA。
+
+    普通 resize 会把透明处的 RGB（多半是白色）混进边缘像素，抠完图缩放出片时
+    产品四周就多出一圈白边——这正是「透明底抠干净了还留一圈」的根因。
+    先乘 alpha 再缩放、缩完除回去，边缘就不会带白。
+    """
+    import numpy as np
+
+    src = img.convert("RGBA")
+    if src.size == size:
+        return src
+    arr = np.asarray(src, dtype=np.float32)
+    a = arr[..., 3:4] / 255.0
+    pm = np.concatenate([arr[..., :3] * a, arr[..., 3:4]], axis=2)
+    small = Image.fromarray(np.clip(pm + 0.5, 0, 255).astype("uint8"), mode="RGBA").resize(size, resample)
+    b = np.asarray(small, dtype=np.float32)
+    aa = b[..., 3:4] / 255.0
+    rgb = np.where(aa > 0.004, b[..., :3] / np.maximum(aa, 1e-4), b[..., :3])
+    return Image.fromarray(np.clip(np.concatenate([rgb, b[..., 3:4]], axis=2), 0, 255).astype("uint8"), mode="RGBA")
+
+
 def place(material: Image.Image, box_w: int, box_h: int, fit: str, align: str, radius: int) -> Image.Image:
     """把素材摆进 box_w×box_h 的透明画板里，返回该画板。"""
     box_w = max(1, int(box_w))
@@ -278,7 +300,7 @@ def place(material: Image.Image, box_w: int, box_h: int, fit: str, align: str, r
     nw = max(1, int(round(iw * scale)))
     nh = max(1, int(round(ih * scale)))
     if (nw, nh) != (iw, ih):
-        img = img.resize((nw, nh), Image.LANCZOS)
+        img = resize_rgba(img, (nw, nh), Image.LANCZOS)
 
     if fit == FIT_COVER:
         left = int(round((nw - box_w) * ax))

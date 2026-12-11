@@ -13,7 +13,9 @@ sys.modules["pkg_order"] = mod
 spec.loader.exec_module(mod)
 
 # v1.3 起允许出现在 advanced 之后的追加项
-TAIL_ALLOWED = {"aspect", "generate_audio", "media_layout", "video_urls", "audio_urls", "custom_width", "custom_height", "transparent", "markup", "resume_task_id", "api_key_file", "key_name"}
+TAIL_ALLOWED = {"aspect", "generate_audio", "media_layout", "video_urls", "audio_urls", "custom_width", "custom_height", "transparent", "markup", "resume_task_id", "api_key_file", "key_name", "auto_upload"}
+# v2.6.0 起提示词节点在 advanced 之后追加补充提示词框（prompt_in / prompt_in_2 … prompt_in_10）
+TAIL_ALLOWED |= {"prompt_in"} | {f"prompt_in_{i}" for i in range(2, 11)}
 
 ok = True
 for name, cls in mod.NODE_CLASS_MAPPINGS.items():

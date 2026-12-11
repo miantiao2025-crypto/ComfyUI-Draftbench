@@ -40,6 +40,8 @@ def check_schema(pkg):
         "DraftbenchLongImage": ("IMAGE", "STRING"),
         "DraftbenchLayout": ("STRING", "IMAGE", "MASK", "STRING", "IMAGE", "IMAGE"),
         "DraftbenchComposite": ("IMAGE", "STRING", "STRING"),
+        "DraftbenchGrid": ("IMAGE", "STRING"),
+        "DraftbenchUpload": ("STRING", "STRING"),
     }
     for name, returns in expected.items():
         cls = pkg.NODE_CLASS_MAPPINGS[name]
@@ -465,6 +467,67 @@ def check_prompt_node(pkg):
     resolved, images, report, _, _, _, *slots = node.compose("纯文本提示词")
     assert resolved == "纯文本提示词" and images is None, resolved
     assert "没有接入任何素材" in report, report
+
+    # 文本接点没写占位符：按接点顺序自动追加到末尾
+    resolved, _, report, manifest, _, _, *slots = node.compose(
+        "开头一段", text="追加一", text_2="追加二"
+    )
+    assert resolved == "开头一段\n追加一\n追加二", repr(resolved)
+    assert "文本拼接" in report and "@文本2" in report, report
+    assert '"text_appended": ["@文本1", "@文本2"]' in manifest, manifest
+
+    # 写了占位符的那段内联，没写的那段追加到末尾
+    resolved, _, report, manifest, _, _, *slots = node.compose(
+        "风格：@文本1", text="冷色调", text_2="镜头缓慢推近"
+    )
+    assert resolved == "风格：冷色调\n镜头缓慢推近", repr(resolved)
+    assert '"text_appended": ["@文本2"]' in manifest, manifest
+    assert "未引用：@文本1" not in report, report
+
+    # v2.5.0 多路提示词拼接（v2.7.0 起按「提示词框数量」取前 N 段），空段跳过
+    resolved, _, report, manifest, _, _, *slots = node.compose(
+        "@图1 主体",
+        image=a,
+        prompt_count=3,
+        prompt_in="背景：纯白",
+        prompt_in_2="   ",
+        prompt_in_3="光线：柔光",
+    )
+    assert resolved == "@图1 主体\n背景：纯白\n光线：柔光", repr(resolved)
+    assert "提示词拼接：主框 + 2 段补充提示词（共 3 个框）" in report, report
+    assert '"prompt_parts": 3' in manifest, manifest
+
+    # 主框留空时只用接点内容
+    resolved, *_ = node.compose("", prompt_in="只有接点")
+    assert resolved == "只有接点", repr(resolved)
+
+    # v2.5.1 RGBA（宫格 / 排版合成输出）和 RGB 混接：合批前要统一成 3 通道，不能直接 cat
+    rgba = torch.cat([torch.rand(1, 32, 32, 3), torch.ones(1, 32, 32, 1)], dim=-1)
+    assert rgba.shape[-1] == 4
+    resolved, images, report, *_ = node.compose("@图2 的构图", image=rgba, image_2=a)
+    assert tuple(images.shape) == (2, 32, 32, 3), f"混接后应统一成 3 通道：{images.shape}"
+    assert "@图2" in resolved, resolved
+
+    # v2.6.0 提示词框可打字；v2.7.0 由「提示词框数量」(1–10) 决定取前几段
+    optional = node.INPUT_TYPES()["optional"]
+    for name in ("prompt_count", "prompt_in", "prompt_in_2", "prompt_in_10"):
+        assert name in optional, f"缺少输入 {name}"
+    spec = optional["prompt_count"][1]
+    assert spec["min"] == 1 and spec["max"] == 10 and spec["default"] == 2, spec
+
+    boxes = dict(prompt_in="框一", prompt_in_2="框二", prompt_in_3="框三", prompt_in_4="框四")
+    # 默认 2 个框：框三 / 框四 不参与拼接
+    resolved, *_ = node.compose("主框", **boxes)
+    assert resolved.split("\n") == ["主框", "框一", "框二"], repr(resolved)
+    # 数量调到 4，四段都进来
+    resolved, *_ = node.compose("主框", prompt_count=4, **boxes)
+    assert resolved.split("\n") == ["主框", "框一", "框二", "框三", "框四"], repr(resolved)
+    # 数量调到 1，只用第一个框
+    resolved, *_ = node.compose("主框", prompt_count=1, **boxes)
+    assert resolved.split("\n") == ["主框", "框一"], repr(resolved)
+    # 空框不占段
+    resolved, *_ = node.compose("主框", prompt_in="", prompt_in_2="框二")
+    assert resolved == "主框\n框二", repr(resolved)
 
     print("  [ok] 提示词节点（@ 编号 / 文本内联 / 悬空引用 / 图像合并 / 首尾帧透传）")
 
@@ -1443,6 +1506,71 @@ def check_text_layers(pkg):
     print("  [ok] 文案图层（一行一条 / 字体缺失报错 / 面积自适应与比例 / 固定字号不缩 / 进文字框 / 图层名与矩形 / 底图不被烤字 / 多出的文案有提示）")
 
 
+def check_grid_node(pkg):
+    """v2.4.0 宫格拼图：自动/指定列数、最长边口径、透明保留与蒙版。"""
+    import numpy as np
+    import torch
+    from PIL import Image
+
+    from comfy_draftbench.draftbench.grid import compose_grid, describe, plan_grid
+
+    assert plan_grid(1) == (1, 1), plan_grid(1)
+    assert plan_grid(2) == (2, 1), plan_grid(2)
+    assert plan_grid(3) == (2, 2), plan_grid(3)
+    assert plan_grid(4) == (2, 2), plan_grid(4)
+    assert plan_grid(5) == (3, 2), plan_grid(5)
+    assert plan_grid(6, 2) == (2, 3), plan_grid(6, 2)
+
+    colors = [(220, 40, 40), (40, 180, 60), (40, 80, 220), (230, 200, 60)]
+    imgs = [Image.new("RGB", (300, 400), c) for c in colors]
+
+    canvas, info = compose_grid(imgs, long_side=2048, columns=0, gap=0)
+    assert max(canvas.size) == 2048, canvas.size
+    assert canvas.mode == "RGBA", canvas.mode
+    assert info["cols"] == 2 and info["rows"] == 2, info
+    assert describe(info).startswith("宫格 2×2"), describe(info)
+    assert "透明底" in describe(info), describe(info)
+
+    # 固定 2 列 + 间距：间距处必须是透明的，最长边仍是目标值
+    canvas2, info2 = compose_grid(imgs, long_side=1200, columns=2, gap=24)
+    assert max(canvas2.size) == 1200, canvas2.size
+    gap_px = canvas2.getpixel((info2["width"] // 2, 60))
+    assert gap_px[3] == 0, gap_px
+
+    # 透明图：原样保留 alpha，四角仍透明
+    logo = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    logo.paste((0, 120, 220, 255), (40, 40, 160, 160))
+    canvas3, info3 = compose_grid([logo, logo], long_side=800)
+    assert canvas3.mode == "RGBA", canvas3.mode
+    assert canvas3.getpixel((3, 3))[3] == 0, canvas3.getpixel((3, 3))
+    assert canvas3.getpixel((info3["width"] // 2, info3["height"] // 2))[3] == 0
+
+    # 节点：批量图 + 蒙版 + 不落盘；不再有底色 / 抠图相关的控件
+    node = pkg.NODE_CLASS_MAPPINGS["DraftbenchGrid"]()
+    schema = pkg.NODE_CLASS_MAPPINGS["DraftbenchGrid"].INPUT_TYPES()
+    assert "long_side" in schema["required"], schema["required"]
+    assert "image" in schema.get("optional", {}) and "mask" in schema.get("optional", {})
+    for gone in ("fill_bg", "bg_color", "key_bg", "key_tolerance", "edge_shrink", "seg_prompt", "sam3_model"):
+        assert gone not in schema.get("optional", {}), f"宫格不该再有 {gone}"
+
+    def tensor(rgb, size=(120, 160)):
+        arr = np.zeros((1, size[1], size[0], 3), dtype=np.float32)
+        arr[..., 0], arr[..., 1], arr[..., 2] = [c / 255.0 for c in rgb]
+        return torch.from_numpy(arr)
+
+    batch = torch.cat([tensor(colors[0]), tensor(colors[1])], dim=0)  # 一个 batch 两张
+    mask = torch.zeros((1, 160, 120), dtype=torch.float32)
+    mask[..., :80] = 1.0  # 左半边透明
+
+    out = node.build(long_side=512, image=batch, image_2=tensor(colors[2]), mask=mask, save=False)
+    grid, text = out["result"]
+    assert grid.shape[0] == 1 and grid.shape[-1] == 4, grid.shape
+    assert max(grid.shape[1], grid.shape[2]) == 512, grid.shape
+    assert "宫格" in text and "3 张" in text, text
+
+    print("  [ok] 宫格拼图（自动列数 / 指定列数 / 最长边 / 间距透明 / 透明保留 / 蒙版 / 批量图）")
+
+
 def check_text_markers(pkg):
     """v1.12.0 行内标记：行首 [字号=48 色=#C43E30 字体=黑体 对齐=右] 只改这一条。"""
     import json
@@ -1559,6 +1687,7 @@ def main():
     check_design_layers(pkg)
     check_text_layers(pkg)
     check_text_markers(pkg)
+    check_grid_node(pkg)
 
     print("[3/4] 配置与解析")
     check_config()

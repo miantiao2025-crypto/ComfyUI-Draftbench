@@ -54,6 +54,7 @@ MP4 = make_mp4()
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     poll_count = 0
+    edit_submits = 0
 
     def log_message(self, *args):  # 静音
         pass
@@ -88,6 +89,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"id": "task_sora", "status": "completed", "progress": 100})
         if self.path == "/v1/videos/tasks/tp_1":
             return self._json({"code": 0, "data": {"task_status": "succeed", "task_result": {"videos": [{"url": f"{base}/files/out.mp4"}]}}})
+        if self.path.startswith("/v1/videos/edit_gate/"):
+            task_id = self.path.rsplit("/", 1)[-1]
+            if task_id.endswith("_1"):
+                # v2.8.2：模拟上游把任务判成视频编辑，要求 duration=-1
+                return self._json({
+                    "id": task_id,
+                    "status": "failed",
+                    "error": {"message": "The parameter `duration` specified in the request is not valid. Seedance identified your task as video editing based on your prompt. Issues: [0] `duration` must be -1."},
+                })
+            return self._json({"id": task_id, "status": "completed", "url": f"{base}/files/out.mp4"})
         return self._json({"error": {"message": "not found"}}, 404)
 
     def do_POST(self):
@@ -116,6 +127,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"data": [{"b64_json": base64.b64encode(PNG).decode()}]})
         if self.path == "/v1/videos/generations":
             return self._json({"id": "task_sora", "status": "queued"})
+        if self.path == "/v1/videos/edit_gate":
+            Handler.edit_submits += 1
+            return self._json({"id": f"task_edit_{Handler.edit_submits}", "status": "queued"})
         if self.path == "/v1/videos/tasks":
             return self._json({"code": 0, "data": {"task_id": "tp_1", "task_status": "submitted"}})
         if self.path == "/v1/videos/sync":
@@ -344,7 +358,7 @@ def main():
         try:
             vid_node.generate(
                 api_config, "参考这段运镜", "doubao-seedance-2-5-flash-r2v", api_style="sync",
-                submit_path="/videos/sync", video_path=path,
+                submit_path="/videos/sync", video_path=path, auto_upload="不上传",
                 filename_prefix=f"{prefix_dir}/url_guard",
             )
         except ValueError as exc:
@@ -353,6 +367,53 @@ def main():
             raise AssertionError("本地视频配方舟模型时应提交前拦下")
         assert not RECORDS, "被拦下的请求不应该真的发出去"
         print("  [ok] 视频节点（方舟系 + 本地视频 → 提交前拦下，不浪费一次任务）")
+
+        # ---- v2.8.1：本地视频自动转公网 URL（打桩 ensure_object，不联网） ----
+        import comfy_draftbench.nodes.video_node as vmod
+
+        original_ensure = vmod.ensure_object
+        vmod.ensure_object = lambda data, ext, folder="draftbench/ref": f"https://cos.example.com/ref/{len(data)}{ext}"
+        try:
+            RECORDS.clear()
+            vid_node.generate(
+                api_config, "参考这段运镜", "doubao-seedance-2-5-flash-r2v", api_style="sync",
+                submit_path="/videos/sync", video_path=path, auto_upload="自动（方舟系才传）",
+                filename_prefix=f"{prefix_dir}/auto_upload",
+            )
+        finally:
+            vmod.ensure_object = original_ensure
+        sent = RECORDS[0]["json"]
+        videos = [item["video_url"]["url"] for item in sent["content"] if item.get("type") == "video_url"]
+        assert len(videos) == 1 and videos[0].startswith("https://cos.example.com/ref/"), f"应换成上传后的公网地址：{videos}"
+        print("  [ok] 视频节点（本地视频自动上传，URL 直接进 content）")
+
+        RECORDS.clear()
+        vid_node.generate(
+            api_config, "参考这段运镜", "gpt-6-sol", api_style="sync",
+            submit_path="/videos/sync", video_path=path,
+            filename_prefix=f"{prefix_dir}/no_upload",
+        )
+        sent = RECORDS[0]["json"]
+        videos = [item["video_url"]["url"] for item in sent["content"] if item.get("type") == "video_url"]
+        assert videos and videos[0].startswith("data:video/mp4;base64,"), f"非方舟系在「自动」下应保持 base64：{videos[:1]}"
+        print("  [ok] 视频节点（非 URL-only 模型在「自动」下不改走上传）")
+
+        # ---- v2.8.2：上游判成「视频编辑」→ duration 必须 -1，自动重提一次 ----
+        RECORDS.clear()
+        Handler.edit_submits = 0
+        vid_node.generate(
+            api_config, "把参考视频改成傍晚的光线", "doubao-seedance-2-5-flash-261115-r2v",
+            api_style="openai_sora", submit_path="/videos/edit_gate",
+            query_path="/videos/edit_gate/{task_id}", poll_interval=0,
+            video_urls="https://cdn.example.com/a.mp4", duration=10,
+            filename_prefix=f"{prefix_dir}/edit_retry",
+        )
+        posts = [r for r in RECORDS if r["method"] == "POST" and r["path"] == "/v1/videos/edit_gate"]
+        assert len(posts) == 2, f"失败后应重提一次，实际提交 {len(posts)} 次"
+        assert posts[0]["json"].get("duration") == 10, posts[0]["json"].get("duration")
+        assert posts[1]["json"].get("duration") == -1, f"重提时应改成 -1：{posts[1]['json'].get('duration')}"
+        assert "seconds" not in posts[1]["json"], "duration<0 时不应再发 seconds"
+        print("  [ok] 视频节点（视频编辑类任务自动改 duration=-1 重试）")
 
         RECORDS.clear()
         vid_node.generate(

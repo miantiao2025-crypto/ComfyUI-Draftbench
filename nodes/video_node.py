@@ -10,6 +10,7 @@ import time
 from typing import Any
 
 from ..draftbench.config import merge_json_override
+from ..draftbench.cos import CosError, ensure_object
 from ..draftbench.http_api import APIError, download_bytes, log, new_session, request_json
 from ..draftbench.media import (
     audio_to_wav_bytes,
@@ -25,6 +26,12 @@ from ..draftbench.parsing import extract_error, extract_status, extract_task_id,
 from ..draftbench.sizing import CUSTOM, ignored_custom, resolve_video_size
 
 LAYOUT_CONTENT = "content 数组（方舟/即梦）"
+
+# 本地视频 / 音频要不要自动传到 COS 换成公网 URL
+AUTO_UPLOAD_AUTO = "自动（方舟系才传）"
+AUTO_UPLOAD_ALWAYS = "总是上传"
+AUTO_UPLOAD_NEVER = "不上传"
+AUTO_UPLOAD_MODES = [AUTO_UPLOAD_AUTO, AUTO_UPLOAD_ALWAYS, AUTO_UPLOAD_NEVER]
 
 # 模型名后缀决定了它接受哪一类素材：
 #   -t2v 文生视频（不收任何素材）、-i2v 图生视频（首帧/尾帧）、-r2v 参考图生视频（reference_image）
@@ -75,7 +82,7 @@ class DraftbenchVideoNode:
                 "video_path": ("STRING", {"default": "", "multiline": False, "tooltip": "参考视频文件路径，VIDEO 接口没接时用它"}),
                 "audio": ("AUDIO", {"tooltip": "参考音频 / 配乐，可接多个"}),
                 # ---- 生成参数 ----
-                "duration": ("INT", {"default": 5, "min": 1, "max": 120, "step": 1}),
+                "duration": ("INT", {"default": 5, "min": -1, "max": 120, "step": 1, "tooltip": "输出时长（秒）。填 -1 = 跟随参考视频（视频编辑类任务只认 -1）"}),
                 "size": (["480p", "720p", "1080p", "4k"], {"default": "720p", "tooltip": "分辨率档位，按短边换算"}),
                 "fps": ("INT", {"default": 24, "min": 0, "max": 60, "step": 1, "tooltip": "0 表示不发送该字段"}),
                 "seed": ("INT", {"default": -1, "min": -1, "max": 2**31 - 1}),
@@ -143,6 +150,11 @@ class DraftbenchVideoNode:
                     "multiline": False,
                     "tooltip": "已有任务 ID：填了就不再提交，直接轮询并下载这个任务的结果（超时 / 卡住后用）",
                 }),
+                # ---- 以下为 v2.8.1 追加：本地视频 / 音频自动传到 COS，换成公网 URL ----
+                "auto_upload": (AUTO_UPLOAD_MODES, {
+                    "default": AUTO_UPLOAD_AUTO,
+                    "tooltip": "接点里接的是本地视频 / 音频、模型又只收公网 URL 时，自动传到 COS 再拿地址（密钥读 ~/.draftbench/cos.json）",
+                }),
             },
         }
 
@@ -186,6 +198,7 @@ class DraftbenchVideoNode:
         custom_width=0,
         custom_height=0,
         resume_task_id="",
+        auto_upload=AUTO_UPLOAD_AUTO,
         **kwargs,  # 动态接出来的 image_2 / video_2 / audio_2 … 都从这里进来
     ):
         text_prompt = (prompt or "").strip()
@@ -201,7 +214,12 @@ class DraftbenchVideoNode:
             )
         else:
             if not text_prompt:
-                raise ValueError("prompt 不能为空")
+                raise ValueError(
+                    "prompt 不能为空：视频节点的「提示词」框是空的。\n"
+                    "两种填法任选：① 直接在框里打字；② 右键这个框 →「将控件转为输入」"
+                    "（Convert widget to input），把「稿台 提示词」的 prompt 输出接过来。\n"
+                    "只接了参考视频也要写一句，例如「按参考视频的画面和运镜生成」。"
+                )
             data = self._submit_and_wait(
                 session=session,
                 api_config=api_config,
@@ -235,6 +253,7 @@ class DraftbenchVideoNode:
                 audio_urls=audio_urls,
                 custom_width=custom_width,
                 custom_height=custom_height,
+                auto_upload=auto_upload,
             )
 
         prefix = (filename_prefix or "api_video/video").strip()
@@ -260,7 +279,7 @@ class DraftbenchVideoNode:
         last_frame, video, video_path, audio, duration, size, custom_size, aspect,
         fps, seed, generate_audio, api_style, payload_mode, media_mode, media_layout,
         submit_path, query_path, content_path, poll_interval, max_wait, extra_body,
-        video_urls, audio_urls, custom_width, custom_height,
+        video_urls, audio_urls, custom_width, custom_height, auto_upload=AUTO_UPLOAD_AUTO,
     ) -> bytes:
         payload = self._build_payload(
             model=model,
@@ -287,32 +306,47 @@ class DraftbenchVideoNode:
             audio_urls=audio_urls,
             custom_width=custom_width,
             custom_height=custom_height,
+            auto_upload=auto_upload,
         )
         merge_json_override(payload, extra_body)
 
         submit = (submit_path or "").strip() or "/videos/generations"
         submit_url = api_config.url(submit)
-        log(f"视频任务提交 → {submit_url} | model={payload.get('model')} style={api_style}")
-        resp = _post(session, api_config, submit_url, payload)
 
-        if api_style == "sync":
-            url = extract_url(resp)
-            if not url:
-                raise RuntimeError(f"同步模式未取到视频地址：{extract_error(resp)}")
-            return download_bytes(session, api_config, url)
+        def _run(body: dict[str, Any]) -> bytes:
+            log(f"视频任务提交 → {submit_url} | model={body.get('model')} style={api_style}")
+            resp = _post(session, api_config, submit_url, body)
 
-        task_id = extract_task_id(resp)
-        if not task_id:
-            # 少数网关提交即返回地址
-            url = extract_url(resp)
-            if url:
+            if api_style == "sync":
+                url = extract_url(resp)
+                if not url:
+                    raise RuntimeError(f"同步模式未取到视频地址：{extract_error(resp)}")
                 return download_bytes(session, api_config, url)
-            raise RuntimeError(f"提交成功但没拿到 task_id：{extract_error(resp)}")
 
-        return self._poll_and_fetch(
-            session, api_config, task_id, api_style, query_path, content_path,
-            int(poll_interval), int(max_wait),
-        )
+            task_id = extract_task_id(resp)
+            if not task_id:
+                # 少数网关提交即返回地址
+                url = extract_url(resp)
+                if url:
+                    return download_bytes(session, api_config, url)
+                raise RuntimeError(f"提交成功但没拿到 task_id：{extract_error(resp)}")
+
+            return self._poll_and_fetch(
+                session, api_config, task_id, api_style, query_path, content_path,
+                int(poll_interval), int(max_wait),
+            )
+
+        try:
+            return _run(payload)
+        except RuntimeError as exc:
+            # Seedance 会把「按参考视频改」这类提示词识别成视频编辑任务：此时时长必须跟随原视频
+            # （duration 只认 -1），否则任务直接失败。失败重提不额外扣费，所以自动改一版再试。
+            if not _needs_duration_lock(str(exc)) or payload.get("duration") in (-1, None):
+                raise
+            log("上游把任务识别成视频编辑：时长必须跟随参考视频，改成 duration=-1 重试一次")
+            payload["duration"] = -1
+            payload.pop("seconds", None)
+            return _run(payload)
 
     # ------------------------------------------------------------------ 组装请求体
     def _build_payload(
@@ -341,6 +375,7 @@ class DraftbenchVideoNode:
         audio_urls="",
         custom_width=0,
         custom_height=0,
+        auto_upload=AUTO_UPLOAD_AUTO,
     ) -> dict[str, Any]:
 
         # ---------- 1) 收集多路媒体 ----------
@@ -360,9 +395,11 @@ class DraftbenchVideoNode:
         url_audios = _split_urls(audio_urls, "音频URL")
 
         local_video_uris: list[str] = []
+        local_video_raw: list[bytes] = []
         for item in video_inputs:
             raw = video_to_bytes(item)
             if raw:
+                local_video_raw.append(raw)
                 local_video_uris.append(_data_uri(raw, "video/mp4"))
         single_path = (video_path or "").strip()
         if single_path:
@@ -372,12 +409,15 @@ class DraftbenchVideoNode:
             elif not local_video_uris:
                 raw = video_to_bytes(None, single_path)
                 if raw:
+                    local_video_raw.append(raw)
                     local_video_uris.append(_data_uri(raw, "video/mp4"))
 
         local_audio_uris: list[str] = []
+        local_audio_raw: list[bytes] = []
         for item in audio_inputs:
             wav = audio_to_wav_bytes(item)
             if wav:
+                local_audio_raw.append(wav)
                 local_audio_uris.append(_data_uri(wav, "audio/wav"))
 
         if url_videos:
@@ -389,8 +429,25 @@ class DraftbenchVideoNode:
                 log(f"已填音频URL，接点里的 {len(local_audio_uris)} 条本地音频不再发送")
             local_audio_uris = []
 
-        video_uris = list(url_videos) + list(local_video_uris)
-        audio_uris = list(url_audios) + list(local_audio_uris)
+        # 本地素材 → 公网 URL：能自动传的时候先传，省得用户手动传一遍再贴进来
+        uploaded_videos: list[str] = []
+        uploaded_audios: list[str] = []
+        if media_mode != "忽略媒体" and _should_auto_upload(auto_upload, model):
+            if local_video_uris and local_video_raw:
+                try:
+                    uploaded_videos = _upload_local_media(local_video_raw, ".mp4", "视频")
+                    local_video_uris = []
+                except CosError as exc:
+                    log(f"本地视频自动上传失败，继续按本地素材处理：{exc}")
+            if local_audio_uris and local_audio_raw:
+                try:
+                    uploaded_audios = _upload_local_media(local_audio_raw, ".wav", "音频")
+                    local_audio_uris = []
+                except CosError as exc:
+                    log(f"本地音频自动上传失败，继续按本地素材处理：{exc}")
+
+        video_uris = list(url_videos) + uploaded_videos + list(local_video_uris)
+        audio_uris = list(url_audios) + uploaded_audios + list(local_audio_uris)
 
         # 方舟系模型要求参考视频/音频是公网 URL，本地素材以 base64 提交必然在任务阶段失败，
         # 提交前就拦下来，别让它白跑一轮（也避免占用配额）。
@@ -399,15 +456,19 @@ class DraftbenchVideoNode:
                 raise ValueError(
                     "该模型要求参考视频/音频是公网 URL，不能传 base64（上游原话："
                     "reference_video must be provided as a web url）。\n"
-                    "把素材上传到任意可公开访问的地址，填进「视频URL」「音频URL」（一行一个，"
-                    "顺序即 @视频1、@视频2…），再运行。图像不受影响，仍可直接接图像接点。"
+                    "两条路任选：① 把「本地素材自动上传」设成「自动（方舟系才传）」，并在 "
+                    "~/.draftbench/cos.json 配好桶名 / 地域 / 密钥，节点会自己传；"
+                    "② 手动传好后填进「视频URL」「音频URL」（一行一个，顺序即 @视频1、@视频2…）。"
+                    "图像不受影响，仍可直接接图像接点。"
                 )
 
         if media_mode != "忽略媒体":
             log(
                 f"媒体入参：图 {len(image_uris)} 张（首帧 {len(frame_first)} / 尾帧 {len(frame_last)}）"
-                f"，视频 {len(video_uris)} 段（URL {len(url_videos)}）"
-                f"，音频 {len(audio_uris)} 条（URL {len(url_audios)}）"
+                f"，视频 {len(video_uris)} 段（URL {len(url_videos) + len(uploaded_videos)}"
+                f"{'，其中自动上传 ' + str(len(uploaded_videos)) if uploaded_videos else ''}）"
+                f"，音频 {len(audio_uris)} 条（URL {len(url_audios) + len(uploaded_audios)}"
+                f"{'，其中自动上传 ' + str(len(uploaded_audios)) if uploaded_audios else ''}）"
             )
 
         # 提示词里的 @图N / @视频N / @音频N / @首帧 / @尾帧：按实际接入数量规范化并校验
@@ -447,7 +508,7 @@ class DraftbenchVideoNode:
             # 方舟 / 即梦 / 可灵系认 duration，OpenAI Sora 认 seconds。
             # 统一网关常按模型名转发到不同后端，所以两种都发，谁认哪个用哪个。
             payload["duration"] = int(duration)
-            if api_style == "openai_sora":
+            if api_style == "openai_sora" and int(duration) > 0:
                 payload["seconds"] = int(duration)
             if int(fps) > 0:
                 payload["fps"] = int(fps)
@@ -717,6 +778,34 @@ def _is_ark_family(model: str) -> bool:
     if _task_kind(name) in ("r2v", "i2v"):
         return True
     return any(token in name for token in ("seedance", "doubao", "jimeng", "jimeng-", "ark-"))
+
+
+def _needs_duration_lock(message: str) -> bool:
+    """上游把任务判成视频编辑时，要求 duration=-1（跟随参考视频）。"""
+    low = (message or "").lower()
+    if "video editing" in low or "视频编辑" in low:
+        return True
+    return "duration" in low and "must be -1" in low.replace("`", "").replace("'", "")
+
+
+def _should_auto_upload(mode: str, model: str) -> bool:
+    """「自动」只在方舟系这种非 URL 不可的模型上开，「总是上传」不看模型。"""
+    mode = (mode or AUTO_UPLOAD_AUTO).strip()
+    if mode == AUTO_UPLOAD_NEVER:
+        return False
+    if mode == AUTO_UPLOAD_ALWAYS:
+        return True
+    return _is_ark_family(model)
+
+
+def _upload_local_media(items: list[bytes], ext: str, label: str, folder: str = "draftbench/ref") -> list[str]:
+    """把本地素材按内容哈希传到 COS，返回公网 URL；同一份字节复跑不会重复上传。"""
+    urls: list[str] = []
+    for index, data in enumerate(items, start=1):
+        url = ensure_object(data, ext, folder)
+        urls.append(url)
+        log(f"{label}{index} 已上传（{len(data) / 1024 / 1024:.2f} MB）→ {url}")
+    return urls
 
 
 _URL_REQUIRED_HINT = (

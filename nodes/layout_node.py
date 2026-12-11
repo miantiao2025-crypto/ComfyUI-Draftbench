@@ -22,7 +22,7 @@ import torch
 
 from ..draftbench import layout as lay
 from ..draftbench.http_api import log
-from ..draftbench.media import pil_to_tensor, save_preview_ui, tensor_to_pil
+from ..draftbench.media import ensure_rgb, pil_to_tensor, save_preview_ui, tensor_to_pil
 from ..draftbench.mentions import resolve_with_log
 from .image_node import DraftbenchImageNode
 
@@ -150,6 +150,7 @@ class DraftbenchLayoutNode:
             bg_tensor = pil_to_tensor(bg_pil)
             bg_h, bg_w = int(bg_tensor.shape[1]), int(bg_tensor.shape[2])
             if torch.is_tensor(images) and int(images.shape[0]) > 0:
+                images = ensure_rgb(images)  # 宫格这类 RGBA 素材要和底图统一通道才能 cat
                 origin = tuple(int(v) for v in images.shape[1:3])
                 images = _resize_batch(images, bg_h, bg_w)
                 if origin != (bg_h, bg_w):

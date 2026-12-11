@@ -47,6 +47,22 @@ def pil_to_tensor(image: Image.Image) -> torch.Tensor:
     return torch.from_numpy(arr).unsqueeze(0)
 
 
+def ensure_rgb(image: torch.Tensor) -> torch.Tensor:
+    """[B, H, W, C] 统一成 3 通道。
+
+    宫格 / 排版合成这类节点的输出是 RGBA，混进 RGB 的 batch 里时 torch.cat 会报
+    「Sizes of tensors must match except in dimension 0」。需要合批的地方先过一遍这个。
+    """
+    if image.shape[-1] == 3:
+        return image
+    if image.shape[-1] == 1:
+        return image.repeat(1, 1, 1, 3)
+    if image.shape[-1] >= 4:
+        return image[..., :3]
+    pad = 3 - int(image.shape[-1])
+    return torch.cat([image, image[..., :1].repeat(1, 1, 1, pad)], dim=-1)
+
+
 def bytes_to_tensor(data: bytes) -> torch.Tensor:
     return pil_to_tensor(Image.open(io.BytesIO(data)))
 

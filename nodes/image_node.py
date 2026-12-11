@@ -15,6 +15,7 @@ from ..draftbench.http_api import APIError, download_bytes, log, new_session, re
 from ..draftbench.media import (
     bytes_to_tensor,
     bytes_to_tensor_with_mask,
+    ensure_rgb,
     image_batch_to_data_uris,
     save_preview_ui,
     tensor_to_pil,
@@ -387,11 +388,13 @@ class DraftbenchImageNode:
             return None
 
         base = items[0] if items[0].ndim == 4 else items[0].unsqueeze(0)
+        base = ensure_rgb(base)
         height, width = int(base.shape[1]), int(base.shape[2])
 
         merged: list[torch.Tensor] = []
         for tensor in items:
             t = tensor if tensor.ndim == 4 else tensor.unsqueeze(0)
+            t = ensure_rgb(t)  # 宫格 / 排版合成的 RGBA 混进来时，通道不统一会 cat 失败
             if t.shape[1] != height or t.shape[2] != width:
                 t = torch.nn.functional.interpolate(
                     t.permute(0, 3, 1, 2), size=(height, width), mode="bilinear", antialias=True

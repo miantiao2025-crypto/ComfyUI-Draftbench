@@ -103,11 +103,23 @@ const LABELS = {
     video_urls: "视频URL",
     resume_task_id: "续跑任务ID",
     audio_urls: "音频URL",
+    auto_upload: "本地素材自动上传",
   },
   DraftbenchPrompt: {
     prompt: "提示词",
     strict: "悬空引用",
     advanced: "高级参数",
+    prompt_count: "提示词框数量",
+    prompt_in: "提示词 1",
+    prompt_in_2: "提示词 2",
+    prompt_in_3: "提示词 3",
+    prompt_in_4: "提示词 4",
+    prompt_in_5: "提示词 5",
+    prompt_in_6: "提示词 6",
+    prompt_in_7: "提示词 7",
+    prompt_in_8: "提示词 8",
+    prompt_in_9: "提示词 9",
+    prompt_in_10: "提示词 10",
   },
   DraftbenchLayout: {
     editor_state: "画框",
@@ -116,6 +128,16 @@ const LABELS = {
     prompt_prefix: "提示词开头",
     coord_mode: "坐标口径",
     image: "素材图",
+  },
+  DraftbenchGrid: {
+    long_side: "最长边(px)",
+    columns: "列数",
+    gap: "间距(px)",
+    fit: "填充方式",
+    save: "保存宫格图",
+    filename_prefix: "保存路径",
+    image: "图像",
+    mask: "透明蒙版",
   },
   DraftbenchComposite: {
     base: "底图",
@@ -141,6 +163,18 @@ const LABELS = {
     font_file: "字体文件",
     size_ratio: "字号比例(%)",
   },
+  DraftbenchUpload: {
+    folder: "上传目录",
+    file_name: "文件名",
+    image: "图像",
+    video: "视频",
+    audio: "音频",
+    video_path: "视频路径",
+    secret_id: "SecretId",
+    secret_key: "SecretKey",
+    bucket: "桶名",
+    region: "地域",
+  },
 };
 
 // 输出接点的中文名（只给需要区分的节点加，其余保持 RETURN_NAMES 原文）
@@ -157,6 +191,14 @@ const OUTPUT_LABELS = {
     composite: "合成图",
     info: "说明",
     layers: "分层数据",
+  },
+  DraftbenchGrid: {
+    grid: "宫格图",
+    info: "说明",
+  },
+  DraftbenchUpload: {
+    url: "公网URL",
+    report: "上传说明",
   },
 };
 
@@ -175,6 +217,7 @@ function inputConnected(node, name) {
 }
 
 const MEDIA_SOCKET_RES = {
+  prompt_in: /^prompt_in(_\d+)?$/,
   text: /^text(_\d+)?$/,
   image: /^image(_\d+)?$/,
   video: /^video(_\d+)?$/,
@@ -187,7 +230,15 @@ function anyMediaConnected(node, prefix) {
   return (node.inputs || []).some((i) => re.test(i.name) && i.link != null);
 }
 
+const PROMPT_BOX_MAX = 10;
+const promptBoxName = (index) => (index <= 1 ? "prompt_in" : `prompt_in_${index}`);
+
 const RULES = {
+  DraftbenchPrompt(node, hidden, get) {
+    // 「提示词框数量」决定露出几个框，多出来的收起来（值还留着，调回来就恢复）
+    const count = Math.max(1, Math.min(PROMPT_BOX_MAX, Number(get("prompt_count")) || 2));
+    for (let i = count + 1; i <= PROMPT_BOX_MAX; i++) hidden.add(promptBoxName(i));
+  },
   DraftbenchText(node, hidden, get) {
     if (get("video_mode") === "原视频编码") {
       hidden.add("max_frames");
@@ -242,10 +293,23 @@ function findWidget(node, name) {
   return node.widgets?.find((w) => w.name === name);
 }
 
-function setHidden(widget, hidden) {
+function setHidden(node, widget, hidden) {
   if (!widget) return;
   if (widget.__draftbenchHidden === hidden) return;
   widget.__draftbenchHidden = hidden;
+
+  // Nodes 2.0（Vue 渲染）只看 hidden / options.hidden，老画布只看 computeSize，三样都设
+  if (!("__draftbenchOrigHidden" in widget)) {
+    widget.__draftbenchOrigHidden = widget.hidden;
+    widget.__draftbenchOrigOptionsHidden = widget.options?.hidden;
+  }
+  if (hidden) {
+    widget.hidden = true;
+    if (widget.options) widget.options.hidden = true;
+  } else {
+    widget.hidden = widget.__draftbenchOrigHidden;
+    if (widget.options) widget.options.hidden = widget.__draftbenchOrigOptionsHidden;
+  }
 
   if (hidden) {
     widget.__draftbenchOrigComputeSize = widget.computeSize;
@@ -254,6 +318,24 @@ function setHidden(widget, hidden) {
     widget.computeSize = widget.__draftbenchOrigComputeSize;
   } else {
     delete widget.computeSize;
+  }
+
+  pushWidgetVisibility(node, widget);
+}
+
+// Nodes 2.0 用 Vue 重绘节点，控件显隐读的是前端 widget store 里的快照，
+// 单纯改 widget.hidden 不会被读取。注册过的控件带有 setNodeId，
+// 调用它会用本地 visibility 重新注册一次，从而把状态写回 store。
+function pushWidgetVisibility(node, widget) {
+  if (!node || !widget || typeof widget.setNodeId !== "function") return;
+  if (widget.__draftbenchPushing) return;
+  try {
+    widget.__draftbenchPushing = true;
+    widget.setNodeId(node.id);
+  } catch (error) {
+    console.warn("[稿台] 同步控件可见性失败", error);
+  } finally {
+    widget.__draftbenchPushing = false;
   }
 }
 
@@ -309,7 +391,7 @@ function applyVisibility(node) {
   for (const widget of node.widgets) {
     const isAdvanced = advanced.includes(widget.name);
     const shouldHide = (hidden.has(widget.name) || (isAdvanced && !advOn)) && !forceShow.has(widget.name);
-    setHidden(widget, shouldHide);
+    setHidden(node, widget, shouldHide);
     if (shouldHide) sig.push(widget.name);
   }
 
@@ -318,6 +400,23 @@ function applyVisibility(node) {
   if (signature === node.__draftbenchHiddenSig) return;
   node.__draftbenchHiddenSig = signature;
   relayout(node);
+}
+
+// 数量控件改值时立刻重算，不依赖前端是否派发 onWidgetChanged
+function hookCountWidget(node) {
+  const widget = findWidget(node, "prompt_count");
+  if (!widget || widget.__draftbenchCbHooked) return;
+  widget.__draftbenchCbHooked = true;
+  const original = widget.callback;
+  widget.callback = function () {
+    const result = typeof original === "function" ? original.apply(this, arguments) : undefined;
+    try {
+      applyVisibility(node);
+    } catch (e) {
+      /* 静默，避免打断前端 */
+    }
+    return result;
+  };
 }
 
 // ---------------------------------------------------------------- 动态媒体接入点
@@ -336,6 +435,7 @@ const SOCKET_GROUPS = {
     { prefix: "audio", type: "AUDIO", label: "音频" },
   ],
   DraftbenchPrompt: [
+    { prefix: "prompt_in", type: "STRING", label: "提示词", min: 2, numbered: true },
     { prefix: "text", type: "STRING", label: "文本" },
     { prefix: "image", type: "IMAGE", label: "图像" },
     { prefix: "video", type: "VIDEO", label: "视频" },
@@ -346,6 +446,10 @@ const SOCKET_GROUPS = {
     { prefix: "alpha_mask", type: "MASK", label: "透明蒙版" },
   ],
   DraftbenchLayout: [{ prefix: "image", type: "IMAGE", label: "素材图" }],
+  DraftbenchGrid: [
+    { prefix: "image", type: "IMAGE", label: "图像", min: 4 },
+    { prefix: "mask", type: "MASK", label: "透明蒙版" },
+  ],
 };
 
 function syncMediaSockets(node, groups) {
@@ -371,7 +475,8 @@ function syncOneGroup(node, group) {
   let sockets = mine();
 
   const connected = sockets.filter((i) => i.link != null).length;
-  const want = connected + 1;
+  // 拼图节点一上来就该能接 4 张，而不是连一张长一个（min）
+  const want = Math.max(Number(group.min) || 0, connected + 1);
 
   // 从尾部回收多余的空位
   while (sockets.length > want) {
@@ -395,7 +500,7 @@ function syncOneGroup(node, group) {
   }
 
   sockets.forEach((s, i) => {
-    s.label = i === 0 ? label : `${label} ${i + 1}`;
+    s.label = group.numbered || i > 0 ? `${label} ${i + 1}` : label;
   });
 }
 
@@ -426,6 +531,20 @@ const LEGACY_SIZE_INDEX = { DraftbenchImage: 5, DraftbenchVideo: 5 };
 // seed 后面那个「生成后控制」不是 INPUT_TYPES 里的控件，但会混进 widgets_values，
 // 数长度时得先把它刨掉，否则 +1 / -1 的判定会错，值就整体错位（接口路径变成 randomize）。
 const CONTROL_VALUES = new Set(["fixed", "randomize", "increment", "decrement"]);
+
+/**
+ * v2.7.0 在「悬空引用」和「高级参数」之间插进了「提示词框数量」，
+ * 老工作流的 widgets_values 里没有这一格，不补上的话后面所有值都会左移一位
+ * （高级参数会吃到数字、提示词框会吃到 true）。
+ */
+function insertPromptCountValue(node, info) {
+  if ((node?.type || node?.comfyClass) !== "DraftbenchPrompt") return;
+  const values = info?.widgets_values;
+  if (!Array.isArray(values) || values.length < 3) return;
+  if (typeof values[2] !== "boolean") return; // 已经是新格式
+  values.splice(2, 0, 2);
+  console.info("[稿台] 已给老工作流补上「提示词框数量」= 2");
+}
 
 function repairLegacyValues(node, info) {
   const index = LEGACY_SIZE_INDEX[node?.type || node?.comfyClass];
@@ -566,6 +685,7 @@ app.registerExtension({
       sanitizeWidgets(node);
       if (groups) syncMediaSockets(node, groups);
       applyVisibility(node);
+      hookCountWidget(node);
     };
 
     const onNodeCreated = nodeType.prototype.onNodeCreated;
@@ -594,6 +714,11 @@ app.registerExtension({
         legacySize = repairLegacyValues(this, info);
       } catch (e) {
         console.warn("[稿台] 旧控件值修复失败", e);
+      }
+      try {
+        insertPromptCountValue(this, info);
+      } catch (e) {
+        console.warn("[稿台] 提示词框数量补值失败", e);
       }
       const result = onConfigure?.apply(this, arguments);
       const node = this;

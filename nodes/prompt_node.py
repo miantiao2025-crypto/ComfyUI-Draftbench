@@ -7,7 +7,7 @@
 素材编号规则（与下游视频节点提交的顺序一致）：
 - 图像：按接点顺序展开，一路 batch 有多张就继续往下编号
 - 视频 / 音频：按接点顺序编号
-- 文本：按接点顺序编号，@文本N 会被直接内联成那段文本
+- 文本：按接点顺序编号，@文本N 会被直接内联成那段文本；没写占位符的那几段自动追加到末尾
 - 首帧 / 尾帧：各只有一个，写成 @首帧 / @尾帧
 
 本节点只负责「编号 + 校验 + 内联文本」，素材本身仍要接到下游节点；
@@ -22,7 +22,11 @@ import re
 import torch
 
 from ..draftbench.http_api import log
+from ..draftbench.media import ensure_rgb
 from .video_node import _collect
+
+MAX_PROMPT_BOXES = 10
+_PROMPT_BOX_RE = re.compile(r"^prompt_in(?:_(\d+))?$")
 
 _KIND_BY_ALIAS = {
     "图": "image",
@@ -72,15 +76,15 @@ def _empty_image():
 
 
 def _flatten_images(values) -> list:
-    """把每路图像（可能是 N 张的 batch）摊平成一张一张。"""
+    """把每路图像（可能是 N 张的 batch）摊平成一张一张，统一成 3 通道。"""
     flat = []
     for value in values:
         if not torch.is_tensor(value):
             continue
         if value.ndim == 3:
-            flat.append(value.unsqueeze(0))
+            flat.append(ensure_rgb(value.unsqueeze(0)))
         elif value.ndim == 4:
-            flat.extend(value[i].unsqueeze(0) for i in range(value.shape[0]))
+            flat.extend(ensure_rgb(value[i].unsqueeze(0)) for i in range(value.shape[0]))
     return flat
 
 
@@ -116,6 +120,8 @@ class DraftbenchPromptNode:
         "写提示词时用 @图1 / @视频1 / @音频1 / @文本1 / @首帧 / @尾帧 引用节点上接入的素材，"
         "下发前会校验编号是否存在。图1–图4 与 @图1–@图4 一一对应，可分别接给下游不同接点；"
         "images 仍是全部图像的合并 batch，首尾帧从同名口透传。"
+        "下面最多有 10 个补充提示词框，「提示词框数量」决定显示几个（默认 2）："
+        "既能直接打字，也能接线，内容按顺序拼在主提示词后面，只取前 N 段。"
     )
 
     @classmethod
@@ -142,10 +148,115 @@ class DraftbenchPromptNode:
                 ),
             },
             "optional": {
+                # 放在最前面，好让「提示词框数量」压在悬空引用下面、补充提示词框上面
+                "prompt_count": (
+                    "INT",
+                    {
+                        "default": 2,
+                        "min": 1,
+                        "max": 10,
+                        "step": 1,
+                        "tooltip": "显示几个补充提示词框（1–10）。调少了只是收起，框里的字还在，调回来会恢复",
+                    },
+                ),
                 "first_frame": ("IMAGE", {"tooltip": "首帧图像（可选），对应 @首帧"}),
                 "last_frame": ("IMAGE", {"tooltip": "尾帧图像（可选），对应 @尾帧"}),
                 "advanced": ("BOOLEAN", {"default": False}),
+                # 最多 10 个补充提示词框：既能直接打字，又保留了接线能力
+                # （接上外部文本时以连线内容为准，前端会自动收起输入框）。
+                "prompt_in": (
+                    "STRING",
+                    {
+                        "multiline": True,
+                        "default": "",
+                        "dynamicPrompts": False,
+                        "tooltip": "补充提示词 1：可直接打字，也可以接线；拼在主提示词后面",
+                    },
+                ),
+                "prompt_in_2": (
+                    "STRING",
+                    {
+                        "multiline": True,
+                        "default": "",
+                        "dynamicPrompts": False,
+                        "tooltip": "补充提示词 2：可直接打字，也可以接线；拼在提示词 1 后面",
+                    },
+                ),
+                "prompt_in_3": (
+                    "STRING",
+                    {
+                        "multiline": True,
+                        "default": "",
+                        "dynamicPrompts": False,
+                        "tooltip": "补充提示词 3：可直接打字，也可以接线；拼在提示词 2 后面",
+                    },
+                ),
+                "prompt_in_4": (
+                    "STRING",
+                    {
+                        "multiline": True,
+                        "default": "",
+                        "dynamicPrompts": False,
+                        "tooltip": "补充提示词 4：可直接打字，也可以接线；拼在提示词 3 后面",
+                    },
+                ),
+                "prompt_in_5": (
+                    "STRING",
+                    {
+                        "multiline": True,
+                        "default": "",
+                        "dynamicPrompts": False,
+                        "tooltip": "补充提示词 5：可直接打字，也可以接线；拼在提示词 4 后面",
+                    },
+                ),
+                "prompt_in_6": (
+                    "STRING",
+                    {
+                        "multiline": True,
+                        "default": "",
+                        "dynamicPrompts": False,
+                        "tooltip": "补充提示词 6：可直接打字，也可以接线；拼在提示词 5 后面",
+                    },
+                ),
+                "prompt_in_7": (
+                    "STRING",
+                    {
+                        "multiline": True,
+                        "default": "",
+                        "dynamicPrompts": False,
+                        "tooltip": "补充提示词 7：可直接打字，也可以接线；拼在提示词 6 后面",
+                    },
+                ),
+                "prompt_in_8": (
+                    "STRING",
+                    {
+                        "multiline": True,
+                        "default": "",
+                        "dynamicPrompts": False,
+                        "tooltip": "补充提示词 8：可直接打字，也可以接线；拼在提示词 7 后面",
+                    },
+                ),
+                "prompt_in_9": (
+                    "STRING",
+                    {
+                        "multiline": True,
+                        "default": "",
+                        "dynamicPrompts": False,
+                        "tooltip": "补充提示词 9：可直接打字，也可以接线；拼在提示词 8 后面",
+                    },
+                ),
+                "prompt_in_10": (
+                    "STRING",
+                    {
+                        "multiline": True,
+                        "default": "",
+                        "dynamicPrompts": False,
+                        "tooltip": "补充提示词 10：可直接打字，也可以接线；拼在提示词 9 后面",
+                    },
+                ),
             },
+            # 10 个框全部声明出来，「提示词框数量」只控制显示几个：调小了框收起，
+            # 值仍在，后端只取前 count 段。第 11 组起前端还会按需长接点，纯接线用。
         }
 
     def compose(
@@ -154,10 +265,31 @@ class DraftbenchPromptNode:
         strict=False,
         first_frame=None,
         last_frame=None,
+        prompt_in=None,
+        prompt_count=2,
         advanced=False,
         **kwargs,
     ):
         raw = prompt or ""
+        # 补充提示词：只取前「提示词框数量」段，按 框1 → 框2 → … 顺序，空段跳过。
+        # 框收起来时值还留着，但不会被拼进去。
+        limit = max(1, min(int(prompt_count or 2), MAX_PROMPT_BOXES))
+        pool: dict[int, object] = {}
+        for key, value in kwargs.items():
+            match = _PROMPT_BOX_RE.match(key)
+            if not match:
+                continue
+            pool[int(match.group(1)) if match.group(1) else 1] = value
+        if prompt_in is not None:
+            pool[1] = prompt_in
+        extra_segments = [
+            str(pool[index]).strip()
+            for index in sorted(pool)
+            if index <= limit and pool[index] is not None and str(pool[index]).strip()
+        ]
+        if extra_segments:
+            raw = "\n".join([raw.strip()] + extra_segments) if raw.strip() else "\n".join(extra_segments)
+
         texts = [str(v) for v in _collect(kwargs, "text", None) if v is not None]
         images = _flatten_images(_collect(kwargs, "image", None))
         videos = _collect(kwargs, "video", None)
@@ -166,7 +298,8 @@ class DraftbenchPromptNode:
         frame_tensors = {}
         for name, value in (("first_frame", first_frame), ("last_frame", last_frame)):
             if torch.is_tensor(value) and value.ndim >= 3:
-                frame_tensors[name] = value if value.ndim == 4 else value.unsqueeze(0)
+                frame = value if value.ndim == 4 else value.unsqueeze(0)
+                frame_tensors[name] = ensure_rgb(frame)
 
         pools = {
             "image": images,
@@ -202,6 +335,20 @@ class DraftbenchPromptNode:
 
         resolved = _REF_RE.sub(replace, raw)
 
+        # 文本接点两条路：写了 @文本N 就内联在正文里；没写的那几段按接点顺序追加到末尾。
+        appended_text: list[int] = []
+        if texts:
+            appended_text = [
+                index
+                for index, value in enumerate(texts, start=1)
+                if index not in used["text"] and value.strip()
+            ]
+            if appended_text:
+                body = resolved.strip()
+                segments = [texts[index - 1].strip() for index in appended_text]
+                resolved = "\n".join([body] + segments) if body else "\n".join(segments)
+                used["text"].update(appended_text)
+
         if missing:
             message = "提示词里的引用没有对应素材：" + "、".join(dict.fromkeys(missing))
             if strict:
@@ -214,6 +361,17 @@ class DraftbenchPromptNode:
             notes.append(message + "，已按原文保留")
 
         report = self._report(images, videos, audios, texts, pools, used, missing, notes)
+        if appended_text:
+            report += (
+                "\n文本拼接："
+                + "、".join(f"@文本{index}" for index in appended_text)
+                + " 没写占位符，已按接点顺序追加到末尾"
+            )
+        if extra_segments:
+            report += (
+                f"\n提示词拼接：主框 + {len(extra_segments)} 段补充提示词（共 {limit} 个框），"
+                f"共 {len(resolved)} 字"
+            )
         if advanced:
             log("提示词素材对照：\n" + report)
 
@@ -226,8 +384,10 @@ class DraftbenchPromptNode:
                 "videos": [f"@视频{i + 1}" for i in range(len(videos))],
                 "audios": [f"@音频{i + 1}" for i in range(len(audios))],
                 "texts": [f"@文本{i + 1}" for i in range(len(texts))],
+                "text_appended": [f"@文本{index}" for index in appended_text],
                 "first_frame": "@首帧" if pools["first_frame"] else None,
                 "last_frame": "@尾帧" if pools["last_frame"] else None,
+                "prompt_parts": 1 + len(extra_segments),
                 "missing": list(dict.fromkeys(missing)),
             },
             ensure_ascii=False,

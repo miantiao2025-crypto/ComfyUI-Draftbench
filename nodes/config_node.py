@@ -31,7 +31,7 @@ class DraftbenchConfigNode:
                 "api_key": ("STRING", {
                     "default": "",
                     "multiline": False,
-                    "tooltip": "留空则依次读取环境变量 COMFY_API_KEY / OPENAI_API_KEY",
+                    "tooltip": "留空则依次读取密钥文件、环境变量；填了就只认这里（优先级最高）",
                 }),
                 "timeout": ("INT", {"default": 120, "min": 5, "max": 1800, "step": 5, "tooltip": "单次请求超时（秒）"}),
                 "max_retries": ("INT", {"default": 2, "min": 0, "max": 10, "step": 1, "tooltip": "429 / 5xx / 网络抖动时的重试次数"}),
@@ -47,10 +47,16 @@ class DraftbenchConfigNode:
                     "label_off": "高级参数 关",
                     "tooltip": "打开后显示超时、重试、代理、附加请求头",
                 }),
+                # v2.0.3 追加在末尾：老工作流的控件位置不受影响
+                "api_key_file": ("STRING", {
+                    "default": "",
+                    "multiline": False,
+                    "tooltip": "密钥文件路径，如 D:\\keys\\gateway.txt。留空则依次找包目录 api_key.txt、ComfyUI 根目录 .draftbench_key、~/.draftbench/api_key",
+                }),
             },
         }
 
-    def build(self, base_url, api_key="", timeout=120, max_retries=2, proxy="", extra_headers="{}", advanced=False):
+    def build(self, base_url, api_key="", timeout=120, max_retries=2, proxy="", extra_headers="{}", advanced=False, api_key_file=""):
         cfg = build_config(
             base_url=base_url,
             api_key=api_key,
@@ -58,9 +64,20 @@ class DraftbenchConfigNode:
             max_retries=max_retries,
             proxy=proxy,
             extra_headers=extra_headers,
+            key_file=api_key_file,
         )
         masked = f"{cfg.api_key[:4]}***{cfg.api_key[-4:]}" if len(cfg.api_key) > 8 else ("已设置" if cfg.api_key else "未设置")
-        print(f"[稿台] 配置就绪：{cfg.base_url} | key={masked} | timeout={cfg.timeout}s", flush=True)
+        source = cfg.api_key_source or "未找到"
+        print(
+            f"[稿台] 配置就绪：{cfg.base_url} | key={masked}（来源：{source}） | timeout={cfg.timeout}s",
+            flush=True,
+        )
+        if not cfg.api_key:
+            print(
+                "[稿台] 提示：没读到密钥。可在节点里填、填「密钥文件」路径，"
+                "或在启动 ComfyUI 前设置环境变量 COMFY_API_KEY。",
+                flush=True,
+            )
         return (cfg,)
 
 

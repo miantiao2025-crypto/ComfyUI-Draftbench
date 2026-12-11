@@ -55,7 +55,7 @@ MIT.
 | 稿台 版式框 | 画布画框 → `<bbox>` 提示词 / 等大透明标记图 | 底图、原生 bboxes、素材图（可选） | `STRING`、`IMAGE`、`MASK`、`STRING`、`IMAGE`、`IMAGE` |
 | 稿台 排版合成 | 把 logo / 产品图按版式坐标贴到底图上、把文案排进文字框，可导出分层设计稿 | 底图、版式 JSON、多路素材与透明蒙版、文案 | `IMAGE`、`STRING`、`STRING` |
 
-当前版本 **2.0.2**。已在 ComfyUI 0.47.3（torch 2.9 / cu130）实测导入与全链路联调通过。
+当前版本 **2.0.3**。已在 ComfyUI 0.47.3（torch 2.9 / cu130）实测导入与全链路联调通过。
 
 把整个 `ComfyUI-Draftbench` 目录放进 `ComfyUI/custom_nodes/`，重启 ComfyUI。节点出现在右键菜单的 **稿台** 分类下。
 
@@ -66,13 +66,32 @@ MIT.
 | 参数 | 说明 |
 | --- | --- |
 | `base_url` | **必填**，到 `/v1` 为止，例如 `https://your-gateway.com/v1`。不要带 `/chat/completions` |
-| `api_key` | 留空时依次读环境变量 `COMFY_API_KEY` → `OPENAI_API_KEY` → `API_KEY`，可避免密钥明文写进工作流 |
+| `api_key` | 填了就只用它（优先级最高）。留空则往下找：密钥文件 → 环境变量 |
+| `api_key_file` | 密钥文件路径，如 `D:\keys\gw.txt`。留空则依次找 `<插件目录>/api_key.txt` → `<ComfyUI根>/.draftbench_key` → `~/.draftbench/api_key` |
 | `timeout` | 单次请求超时，默认 120 秒。视频轮询的单次查询也用它，不受长任务影响 |
 | `max_retries` | 429 / 5xx / 网络抖动时的重试次数，指数退避 |
 | `proxy` | 如 `http://127.0.0.1:7890`，留空直连 |
 | `extra_headers` | JSON 对象，如 `{"X-Api-Version":"1"}`，某些网关要求额外鉴权头 |
 
 `base_url` 写成 `https://gw.com/v1/` 或 `https://gw.com/v1` 都能正确拼接。
+
+**密钥从哪来（三档，节点里填的永远最优先）**
+
+1. 节点里的 `api_key` 控件——填了就直接用，不再看文件和环境变量。
+2. 本地文件——三处默认位置任选其一，或直接在 `api_key_file` 里写绝对路径：
+   - `<插件目录>/api_key.txt`（跟着插件走，换机拷贝整个目录即可）
+   - `<ComfyUI 根目录>/.draftbench_key`（放在 ComfyUI 根，多个插件可共用）
+   - `~/.draftbench/api_key`（用户级，所有 ComfyUI 实例共用）
+
+   文件里写一行密钥即可，支持空行、`#` 注释、`KEY=value` 写法和引号，带 BOM 也不影响。
+3. 环境变量——在启动 ComfyUI 的脚本/终端里设置：
+   - `DRAFTBENCH_API_KEY`（推荐）
+   - `COMFY_API_KEY` / `OPENAI_API_KEY` / `OPENAI_BASE_KEY` / `API_KEY`（兼容习惯）
+   - 另有一个 `DRAFTBENCH_KEY_FILE`，值为文件路径，用来指定 2 里的文件而不必改节点。
+
+跑图时控制台会打一行 `来源：节点输入 / 文件 <路径> / 环境变量 <变量名>`，看不出用哪把钥匙时看这行就行。
+
+> 注意：密钥文件和节点控件里的明文都会随工作流一起被分享出去。要发布工作流时请把 `api_key` 留空、改用文件或环境变量。
 
 ## 节点 2：稿台 文本生成
 
@@ -619,6 +638,8 @@ ComfyUI 按**位置**序列化控件值，所以新参数一律追加在既有�
 - v1.5.13 → v1.5.14：导出节点补**浏览器下载**——面板上「下载 PSD」「下载 AI」两个按钮，走后端新加的 `/draftbench/download` 路由（固定 `attachment` 头，只允许读 `output` 目录，越界 404）。前端新增 `web/draftbench_export.js`（DOM 面板，缩放不被压扁）；`download.py` 里 `resolve_output_file()` 负责路径校验，`smoke_test.py` 加越界拦截用例，`mock_test.py` 断言 `ui.draftbench_files` 里两个格式都能被解析回真实文件。
 - v1.5.14 → v1.5.15：新增**节点 8「稿台 长图拼接」**——把一张 N 连图沿竖缝切开再纵向拼成长图，纯本地 PIL 处理。`longimage.py` 里 `plan_cuts()` 先找「整列近背景色」的竖缝（严格 99.5%，不够再放宽到 90%，解决顶部横贯标题条把缝切成 97% 白的情况），再按「离等分点最近、同距离优先窄缝」分配给 `columns-1` 个分界，识别不到就按等分兜底并在 `info` 里写明。`stack_panels()` 支持统一宽度（0=中位数）、格间距、反向顺序。节点数由 7 变 8，下载面板扩展到两个节点共用（`draftbench_export.js` 改成按节点类型配格式表）。
 - v1.5.15 → v1.5.16：**预览面板改双路取数，解决「跑完还是显示『运行一次后在这里显示内容』」**。原来只靠执行事件里的 `onExecuted` 回调，一旦这条事件没送到（框架内部按 prompt 判过期、或页面刷新后面板重建），面板就永远停在默认提示。现在：① 节点执行后把面板数据（`text` / `draftbench_status` / `images`）落盘到 `.state/preview/<id>/ui.json`；② 新增只读路由 `GET /draftbench/preview_state?node_id=` 供前端回读；③ 前端除保留 `onExecuted`，再直接监听 `api` 的 `executed` 事件，并在节点创建时与每次 `execution_success` 后各回读一次，三条路都走同一个 `render()`，靠内部 signature 去重，重复渲染无副作用；④ 取文本 / 状态改成取列表**最后一项**（最新一次），避免 ui 数组被累积时显示到第一次的旧内容。刷新页面、重开工作流面板内容都还在。
+- v2.0.2 → v2.0.3：**密钥来源扩展为三档**。此前只有「节点里填」和「环境变量」两条路，换机器、换工作流都得重新贴 key。现在按 `节点输入 > 本地文件 > 环境变量` 的顺序解析：配置文件支持 `api_key.txt`（插件目录）／`.draftbench_key`（ComfyUI 根）／`~/.draftbench/api_key` 三处默认位置，也可用新的 `api_key_file` 控件或 `DRAFTBENCH_KEY_FILE` 环境变量指向任意文件；文件解析容忍 BOM、空行、`#` 注释、`KEY=value` 与引号。新增环境变量 `DRAFTBENCH_API_KEY`（排在最前）。控制台日志会标出密钥实际来源，找不到时给出三条获取途径的提示。`api_key_file` 作为新控件追加在参数末尾，老工作流不受影响。
+
 - v2.0.1 → v2.0.2：**底图与素材尺寸不一致时透传报错**。实机报 `RuntimeError: Sizes of tensors must match except in dimension 0. Expected size 1920 but got size 2304`——底图 1920 宽、素材 2304 宽，`torch.cat` 拼不了。改法：拼接前先把素材 batch 按**底图尺寸**缩放（`_resize_batch`，bilinear + antialias），并在日志里写明原尺寸与缩放结果。底图尺寸不变（它是要保留的那张），只动素材。`smoke_test.py` 加一条混尺寸断言（底图 640x480 + 两张 320x200 → (3, 480, 640, 3)）。
 - v2.0.0 → v2.0.1：**版式框的底图一起透传**。实机反馈：底图接在版式框的 `background` 上，但生成图里根本没有那张背景——因为 `images` 输出只打包素材图，底图只用来显示画布、定标记图尺寸和拼预览，没往下流。改法：底图接入时自动排在 batch 第 1 张（`@图1` = 底图），素材从 `@图2` 起顺延，`@图N` 校验的张数也把底图算进去。状态栏会写「透传 N 张（@图1=底图）」。**注意编号变了**：之前 `@图1` 是第一张素材，现在是底图，已写好的 `@图N` 要整体后移一位。`smoke_test.py::check_layout_node` 加三条断言（底图在第 1 张 / 素材顺延 / 只接底图）。
 - v1.14.0 → v2.0.0：**整包改名 `ComfyUI-API-Suite` → `ComfyUI-Draftbench`（中文名「稿台」）**。理由：这套节点真正的共同目标是「把一句需求变成可交付的设计稿」，不是「包一层 API」，旧名会把它讲成纯接口工具。改到位的清单：目录 `ComfyUI-Draftbench`、Python 包 `draftbench/`、前端 `web/draftbench*.js`、类名 `APISuite*` → `Draftbench*`、节点前缀 `APIConfigNode` → `DraftbenchConfigNode`、路由 `/draftbench/download` 与 `/draftbench/preview_state`、前端扩展名 `Draftbench.*`、状态目录环境变量 `DRAFTBENCH_STATE_DIR`（返回值类型名 `API_CONFIG` 保留，它确实就是配置对象）。节点显示名统一成 `稿台 XX (Draftbench)`，功能名不变（配置 / 文本生成 / 图像生成 / 视频生成 / 提示词 / 预览 / 设计稿导出 PSD/AI / 长图拼接 / 版式框 / 排版合成），分类名 `稿台`。**旧工作流里的节点会认不出来，需要重新拖一遍**（按你的要求，不做兼容层）。踩到的坑记一笔：`design_export.py` 里写 PDF 头部用的是 `b"..."` 字节串，改名把中文「稿台」塞进非 ASCII 位置会直接 `SyntaxError`，现在 Producer/Creator 固定写 `ComfyUI Draftbench`。

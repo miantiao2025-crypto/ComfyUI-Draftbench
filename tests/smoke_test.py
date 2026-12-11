@@ -75,6 +75,69 @@ def check_config():
     print("  [ok] 配置拼接与校验")
 
 
+def check_key_sources():
+    """密钥三层：节点输入 > 本地文件 > 环境变量。"""
+    import os
+    import tempfile
+
+    from comfy_draftbench.draftbench.config import (
+        ENV_KEY_FILE,
+        build_config,
+        key_file_candidates,
+        read_key_file,
+        resolve_api_key_with_source,
+    )
+
+    tmp = tempfile.mkdtemp(prefix="draftbench_key_")
+    plain = os.path.join(tmp, "plain.txt")
+    with open(plain, "w", encoding="utf-8") as fh:
+        fh.write("\ufeff# 注释行\n\n  sk-from-file-0001  \n")
+    eq = os.path.join(tmp, "eq.txt")
+    with open(eq, "w", encoding="utf-8") as fh:
+        fh.write('API_KEY="sk-quoted-0002"\n')
+
+    assert read_key_file(plain) == "sk-from-file-0001", read_key_file(plain)
+    assert read_key_file(eq) == "sk-quoted-0002", read_key_file(eq)
+    assert read_key_file(os.path.join(tmp, "missing.txt")) == ""
+
+    # 节点输入最高：有它就完全不看文件
+    key, source = resolve_api_key_with_source("sk-widget-0003", plain)
+    assert key == "sk-widget-0003" and source == "节点输入", (key, source)
+
+    # 其次文件（显式路径）
+    key, source = resolve_api_key_with_source("", plain)
+    assert key == "sk-from-file-0001" and "plain.txt" in source, (key, source)
+
+    # 环境变量 DRAFTBENCH_KEY_FILE 指向的文件也能用
+    os.environ[ENV_KEY_FILE] = eq
+    try:
+        key, source = resolve_api_key_with_source("")
+        assert key == "sk-quoted-0002" and "eq.txt" in source, (key, source)
+        assert any(p.endswith("api_key.txt") for p in key_file_candidates())
+    finally:
+        os.environ.pop(ENV_KEY_FILE, None)
+
+    # 最后才是环境变量；DRAFTBENCH_API_KEY 优先于 COMFY_API_KEY
+    old = {k: os.environ.get(k) for k in ("DRAFTBENCH_API_KEY", "COMFY_API_KEY")}
+    try:
+        os.environ["COMFY_API_KEY"] = "sk-env-comfy"
+        os.environ["DRAFTBENCH_API_KEY"] = "sk-env-draftbench"
+        key, source = resolve_api_key_with_source("", os.path.join(tmp, "missing.txt"))
+        assert key == "sk-env-draftbench" and "DRAFTBENCH_API_KEY" in source, (key, source)
+        # build_config 透传来源与优先级
+        cfg = build_config("https://gw.example.com/v1", api_key="", key_file=plain)
+        assert cfg.api_key == "sk-from-file-0001", cfg.api_key
+        assert "plain.txt" in cfg.api_key_source, cfg.api_key_source
+    finally:
+        for name, value in old.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+    print("  [ok] 密钥三层来源（节点 > 文件 > 环境变量）")
+
+
 def check_media():
     import torch
 
@@ -1423,6 +1486,7 @@ def main():
 
     print("[3/4] 配置与解析")
     check_config()
+    check_key_sources()
     check_parsing()
     check_sizing()
 

@@ -1,0 +1,3 @@
+# 把本文件复制成同目录下的 api_key.txt，把下面这行的注释去掉并换成你的密钥。
+# 节点里的 api_key 留空时会自动读这里（优先级：节点输入 > 本文件 > 环境变量）。
+# sk-xxxxxxxxxxxxxxxxxxxxxxxx

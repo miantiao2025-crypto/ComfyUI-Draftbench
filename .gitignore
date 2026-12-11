@@ -8,3 +8,8 @@ output/
 Thumbs.db
 .idea/
 .vscode/
+
+# 密钥文件，绝不提交
+api_key.txt
+.draftbench_key
+!api_key.txt.example

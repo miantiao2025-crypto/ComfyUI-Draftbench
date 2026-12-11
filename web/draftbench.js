@@ -17,6 +17,7 @@ const LABELS = {
   DraftbenchConfig: {
     base_url: "接口地址",
     api_key: "密钥",
+    api_key_file: "密钥文件",
     timeout: "超时(秒)",
     max_retries: "重试次数",
     proxy: "代理地址",
@@ -160,7 +161,7 @@ const OUTPUT_LABELS = {
 
 // ---------------------------------------------------------------- 高级项
 const ADVANCED = {
-  DraftbenchConfig: ["timeout", "max_retries", "proxy", "extra_headers"],
+  DraftbenchConfig: ["timeout", "max_retries", "proxy", "extra_headers", "api_key_file"],
   DraftbenchText: ["video_path", "max_frames", "frame_max_side", "image_detail", "top_p", "max_tokens", "seed", "extra_body"],
   DraftbenchImage: ["quality", "response_format", "seed", "endpoint", "extra_body"],
   DraftbenchVideo: ["payload_mode", "media_mode", "media_layout", "submit_path", "query_path", "content_path", "poll_interval", "max_wait", "resume_task_id", "extra_body"],

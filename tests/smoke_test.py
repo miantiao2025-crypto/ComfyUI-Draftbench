@@ -508,12 +508,12 @@ def check_prompt_node(pkg):
     assert tuple(images.shape) == (2, 32, 32, 3), f"混接后应统一成 3 通道：{images.shape}"
     assert "@图2" in resolved, resolved
 
-    # v2.6.0 提示词框可打字；v2.7.0 由「提示词框数量」(1–10) 决定取前几段
+    # v2.6.0 提示词框可打字；v2.7.0 由「提示词框数量」(0–10) 决定取前几段
     optional = node.INPUT_TYPES()["optional"]
     for name in ("prompt_count", "prompt_in", "prompt_in_2", "prompt_in_10"):
         assert name in optional, f"缺少输入 {name}"
     spec = optional["prompt_count"][1]
-    assert spec["min"] == 1 and spec["max"] == 10 and spec["default"] == 2, spec
+    assert spec["min"] == 0 and spec["max"] == 10 and spec["default"] == 2, spec
 
     boxes = dict(prompt_in="框一", prompt_in_2="框二", prompt_in_3="框三", prompt_in_4="框四")
     # 默认 2 个框：框三 / 框四 不参与拼接
@@ -525,6 +525,9 @@ def check_prompt_node(pkg):
     # 数量调到 1，只用第一个框
     resolved, *_ = node.compose("主框", prompt_count=1, **boxes)
     assert resolved.split("\n") == ["主框", "框一"], repr(resolved)
+    # 数量调到 0：一个补充框都不拼，只听主框
+    resolved, *_ = node.compose("主框", prompt_count=0, **boxes)
+    assert resolved == "主框", repr(resolved)
     # 空框不占段
     resolved, *_ = node.compose("主框", prompt_in="", prompt_in_2="框二")
     assert resolved == "主框\n框二", repr(resolved)

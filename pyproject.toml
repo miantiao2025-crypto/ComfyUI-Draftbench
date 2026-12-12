@@ -1,6 +1,6 @@
 [project]
 name = "comfyui-draftbench"
-version = "2.8.2"
+version = "2.8.3"
 description = "Ten nodes from prompt to deliverable design file: layered PSD/AI export, layout boxes, long-image stitching, pixel-accurate compositing."
 license = { file = "LICENSE" }
 readme = "README.md"

@@ -236,7 +236,9 @@ const promptBoxName = (index) => (index <= 1 ? "prompt_in" : `prompt_in_${index}
 const RULES = {
   DraftbenchPrompt(node, hidden, get) {
     // 「提示词框数量」决定露出几个框，多出来的收起来（值还留着，调回来就恢复）
-    const count = Math.max(1, Math.min(PROMPT_BOX_MAX, Number(get("prompt_count")) || 2));
+    // 数量 0 = 一个都不露（0 是合法值，别被 `|| 2` 兜掉）
+    const raw = Number(get("prompt_count"));
+    const count = Math.max(0, Math.min(PROMPT_BOX_MAX, Number.isFinite(raw) ? raw : 2));
     for (let i = count + 1; i <= PROMPT_BOX_MAX; i++) hidden.add(promptBoxName(i));
   },
   DraftbenchText(node, hidden, get) {

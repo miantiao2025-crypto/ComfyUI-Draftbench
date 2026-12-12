@@ -16,7 +16,7 @@
 
 from .nodes import NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS
 
-__version__ = "2.8.2"
+__version__ = "2.8.3"
 
 # 前端扩展：中文控件名 + 按模式折叠无关参数
 WEB_DIRECTORY = "./web"

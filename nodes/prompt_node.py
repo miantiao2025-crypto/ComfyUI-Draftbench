@@ -153,10 +153,10 @@ class DraftbenchPromptNode:
                     "INT",
                     {
                         "default": 2,
-                        "min": 1,
+                        "min": 0,
                         "max": 10,
                         "step": 1,
-                        "tooltip": "显示几个补充提示词框（1–10）。调少了只是收起，框里的字还在，调回来会恢复",
+                        "tooltip": "显示几个补充提示词框（0–10）。0 = 全部收起，只拼主提示词和接点；调少了框里的字还留着，调回来会恢复",
                     },
                 ),
                 "first_frame": ("IMAGE", {"tooltip": "首帧图像（可选），对应 @首帧"}),
@@ -272,8 +272,9 @@ class DraftbenchPromptNode:
     ):
         raw = prompt or ""
         # 补充提示词：只取前「提示词框数量」段，按 框1 → 框2 → … 顺序，空段跳过。
-        # 框收起来时值还留着，但不会被拼进去。
-        limit = max(1, min(int(prompt_count or 2), MAX_PROMPT_BOXES))
+        # 框收起来时值还留着，但不会被拼进去；数量 0 = 一段都不拼。
+        count = 2 if prompt_count is None else int(prompt_count)
+        limit = max(0, min(count, MAX_PROMPT_BOXES))
         pool: dict[int, object] = {}
         for key, value in kwargs.items():
             match = _PROMPT_BOX_RE.match(key)

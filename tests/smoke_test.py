@@ -1659,6 +1659,65 @@ def check_text_markers(pkg):
     print("  [ok] 行内标记（键值 / 简写 / 认不出当正文 / 逐条改色与字号 / 空标记提示）")
 
 
+def check_proxy_fallback():
+    """v2.8.4：环境变量带来的代理死掉时要自动退直连，别让整条链路跟着废。"""
+    import requests
+
+    from comfy_draftbench.draftbench import http_api
+    from comfy_draftbench.draftbench.config import APIConfig
+
+    class FakeSession:
+        def __init__(self):
+            self.trust_env = True
+            self.proxies = {}
+            self.seen = []
+
+        def request(self, method, url, **kwargs):
+            self.seen.append(self.trust_env)
+            if self.trust_env:
+                raise requests.exceptions.ProxyError(
+                    "Unable to connect to proxy', NewConnectionError("
+                    "'<urllib3.connection.HTTPSConnection object>': Failed to establish a new connection: "
+                    "[WinError 10061] 由于目标计算机积极拒绝，无法连接。"
+                )
+
+            class Resp:
+                status_code = 200
+                content = b'{"ok": true}'
+                text = '{"ok": true}'
+
+                def json(self):
+                    return {"ok": True}
+
+            return Resp()
+
+    os.environ["HTTPS_PROXY"] = "http://127.0.0.1:7892"
+    try:
+        cfg = APIConfig(base_url="http://example.invalid/v1", api_key="sk-test")
+        session = FakeSession()
+        data = http_api.request_json(session, cfg, "GET", "http://example.invalid/v1/chat/completions")
+        assert data == {"ok": True}, data
+        assert session.seen == [True, False], session.seen
+        assert session.trust_env is False, "兜底后应保持直连，别每次都撞一遍挂掉的代理"
+
+        # 节点里手填了代理就听用户的，不许偷偷切直连
+        cfg2 = APIConfig(
+            base_url="http://example.invalid/v1", api_key="sk-test",
+            proxy="http://127.0.0.1:7893", max_retries=0,
+        )
+        session2 = FakeSession()
+        try:
+            http_api.request_json(session2, cfg2, "GET", "http://example.invalid/v1/x")
+        except http_api.APIError:
+            pass
+        else:
+            raise AssertionError("手填代理连不上时应直接报错")
+        assert session2.trust_env is True, "手填代理时不该改直连"
+        print("  [ok] 代理挂掉 → 自动直连重试；手填代理 → 不干预")
+    finally:
+        os.environ.pop("HTTPS_PROXY", None)
+
+
 def torch_to_pil(tensor):
     from comfy_draftbench.draftbench.media import tensor_to_pil
 
@@ -1698,6 +1757,7 @@ def main():
     check_key_entries()
     check_parsing()
     check_sizing()
+    check_proxy_fallback()
 
     print("[4/4] 媒体编解码")
     check_media()

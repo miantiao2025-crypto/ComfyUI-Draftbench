@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from typing import Any, Dict, Iterable, Optional
 
@@ -38,6 +39,71 @@ def new_session(cfg: APIConfig) -> requests.Session:
     if cfg.proxy:
         session.proxies.update({"http": cfg.proxy, "https": cfg.proxy})
     return session
+
+
+# ---------------------------------------------------------------- 代理兜底
+# ComfyUI 启动脚本里可能设了 HTTP(S)_PROXY（例如为了让 ComfyUI-Manager 拉 GitHub），
+# 代理客户端一关，requests 就会抛 ProxyError / WinError 10061，整个稿台节点全废。
+# 这里在「代理是环境变量带来的」前提下自动退回直连，只对这条会话生效。
+_PROXY_ENV_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
+
+_PROXY_HINTS = (
+    "10061",                 # WinError 连接被拒
+    "refused",
+    "unable to connect to proxy",
+    "proxyerror",
+    "tunnel connection failed",
+    "connection aborted",
+)
+
+
+def _env_proxy_on() -> bool:
+    return any(os.environ.get(key) for key in _PROXY_ENV_KEYS)
+
+
+def _looks_like_proxy_failure(exc: Exception) -> bool:
+    if isinstance(exc, requests.exceptions.ProxyError):
+        return True
+    text = str(exc).lower()
+    if "proxy" not in text and "10061" not in text and "refused" not in text:
+        return False
+    return any(hint in text for hint in _PROXY_HINTS)
+
+
+def _can_fallback(session: requests.Session, cfg: APIConfig) -> bool:
+    # 节点里手填了代理就听用户的，别偷偷改
+    if getattr(cfg, "proxy", ""):
+        return False
+    if getattr(session, "_draftbench_direct", False):
+        return False
+    return _env_proxy_on()
+
+
+def _use_direct(session: requests.Session) -> None:
+    """把这条会话切成直连：不再读 HTTP(S)_PROXY，也不再带 proxies。"""
+    try:
+        session.proxies.clear()
+    except Exception:  # noqa: BLE001
+        pass
+    session.trust_env = False
+    setattr(session, "_draftbench_direct", True)
+
+
+def _short(exc: Exception, limit: int = 160) -> str:
+    text = " ".join(str(exc).split())
+    return text[:limit] + ("…" if len(text) > limit else "")
+
+
+def _request(session: requests.Session, cfg: APIConfig, method: str, url: str, **kwargs) -> requests.Response:
+    """发一次请求；环境变量里的代理连不上时，自动切直连再试一次。"""
+    try:
+        return session.request(method, url, timeout=cfg.timeout, **kwargs)
+    except (requests.Timeout, requests.ConnectionError) as exc:
+        if not (_can_fallback(session, cfg) and _looks_like_proxy_failure(exc)):
+            raise
+        _use_direct(session)
+        log(f"环境变量里的代理连不上（{_short(exc)}），已改为直连重试")
+        return session.request(method, url, timeout=cfg.timeout, **kwargs)
 
 
 def _interrupted() -> None:
@@ -92,7 +158,7 @@ def _send(session: requests.Session, cfg: APIConfig, method: str, url: str, **kw
     for attempt in range(attempts):
         _interrupted()
         try:
-            resp = session.request(method, url, timeout=cfg.timeout, **kwargs)
+            resp = _request(session, cfg, method, url, **kwargs)
         except requests.ReadTimeout as exc:
             # 读超时说明请求已经发出去、可能正在上游计费运行，重发就是重复扣费；
             # 这类情况只报错不重试，让用户自己决定调大超时还是降低分辨率。

@@ -116,6 +116,31 @@ def content_type_for(name: str, fallback: str = "application/octet-stream") -> s
     return CONTENT_TYPES.get(ext, fallback)
 
 
+def _proxy_failure(exc: "urllib.error.URLError") -> bool:
+    """判断这次失败是不是「环境变量里的代理没开」。"""
+    reason = getattr(exc, "reason", exc)
+    if isinstance(reason, ConnectionRefusedError):
+        return True
+    text = str(reason).lower()
+    return "10061" in text or "refused" in text or "proxy" in text
+
+
+def _urlopen(request: "urllib.request.Request", timeout: int):
+    """发请求；环境变量带来的代理连不上时，自动直连再试一次。
+
+    ComfyUI 的启动脚本可能为了 ComfyUI-Manager 设了 HTTP(S)_PROXY，代理客户端一关，
+    urllib 也会跟着报 10061。COS 是国内直连最快的，退回直连不影响结果。
+    """
+    try:
+        return urllib.request.urlopen(request, timeout=timeout)
+    except urllib.error.URLError as exc:
+        if not _proxy_failure(exc):
+            raise
+        print(f"[稿台] COS 环境代理连不上（{exc.reason}），已改为直连重试", flush=True)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        return opener.open(request, timeout=timeout)
+
+
 def put_object(
     data: bytes,
     object_key: str,
@@ -134,7 +159,7 @@ def put_object(
     request.add_header("Content-Type", content_type or content_type_for(object_key))
     request.add_header("Content-Length", str(len(data)))
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _urlopen(request, timeout=timeout) as response:
             if response.status not in (200, 201, 204):
                 raise CosError(f"上传失败：HTTP {response.status}")
     except urllib.error.HTTPError as exc:
@@ -199,7 +224,7 @@ def object_exists(object_key: str, bucket: str, region: str, secret_id: str, sec
     request = urllib.request.Request(url, method="HEAD")
     request.add_header("Authorization", authorization(secret_id, secret_key, host, object_key, "head"))
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _urlopen(request, timeout=timeout) as response:
             return response.status == 200
     except urllib.error.HTTPError as exc:
         if exc.code == 404:

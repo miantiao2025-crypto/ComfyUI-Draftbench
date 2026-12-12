@@ -60,6 +60,7 @@ const LABELS = {
     extra_body: "额外字段",
     advanced: "高级参数",
     transparent: "透明背景",
+    layout_ratio: "宽高比·版式框",
   },
   DraftbenchExport: {
     filename_prefix: "保存路径",
@@ -128,6 +129,9 @@ const LABELS = {
     prompt_prefix: "提示词开头",
     coord_mode: "坐标口径",
     image: "素材图",
+    size: "画布比例",
+    resolution: "画布分辨率(K)",
+    bg_fit: "图片适配",
   },
   DraftbenchGrid: {
     long_side: "最长边(px)",
@@ -186,6 +190,7 @@ const OUTPUT_LABELS = {
     layout: "坐标JSON",
     preview: "预览",
     images: "素材透传",
+    ratio: "宽高比",
   },
   DraftbenchComposite: {
     composite: "合成图",
@@ -254,6 +259,8 @@ const RULES = {
       hidden.add("custom_width");
       hidden.add("custom_height");
     }
+    // v2.11.0：接上「宽高比·版式框」就由版式框定比例，下拉框收起来免得两处打架
+    if (inputConnected(node, "layout_ratio")) hidden.add("size");
   },
   DraftbenchVideo(node, hidden, get, forceShow) {
     const style = get("api_style");
@@ -281,14 +288,75 @@ const RULES = {
 
     if (anyMediaConnected(node, "video")) hidden.add("video_path");
   },
-  DraftbenchLayout(node, hidden) {
-    // 接上底图后，画布尺寸以底图为准，这两个框不再起作用
-    if (inputConnected(node, "background")) {
-      hidden.add("width");
-      hidden.add("height");
+  DraftbenchLayout(node, hidden, get) {
+    // v2.11.0：画布形状完全由「画布比例」决定。原生 BOUNDING_BOXES 编辑器是去读节点上
+    // 名为 width / height 的两个控件来定画布的，所以这里按比例把像素写进去，再把两个框藏掉。
+    const pair = RATIO_PAIRS[String(get("size") || "")];
+    if (!pair) return; // 认不出的老值就别动，好歹让人能用
+
+    // 编辑器自己也会往 node.widgets 里塞同名控件，第一次抓到就记住，之后一直用这两个引用
+    if (!node.__dbCanvasW || !node.__dbCanvasH) {
+      node.__dbCanvasW = findWidget(node, "width");
+      node.__dbCanvasH = findWidget(node, "height");
     }
+    const wWidget = node.__dbCanvasW;
+    const hWidget = node.__dbCanvasH;
+    if (!wWidget || !hWidget) return;
+
+    const [pxW, pxH] = ratioPixels(pair[0], pair[1]);
+    // 写值会触发 onWidgetChanged（再进到本函数），用旗标挡一下；一定要 finally 复位，
+    // 否则一旦写值抛异常，旗标永远为 true，整个节点的显隐同步都会静默失效
+    node.__draftbenchSyncing = true;
+    try {
+      writeCanvasPixels(node, wWidget, pxW);
+      writeCanvasPixels(node, hWidget, pxH);
+    } finally {
+      node.__draftbenchSyncing = false;
+    }
+
+    hidden.add("width");
+    hidden.add("height");
   },
 };
+
+// 版式框画布：长边固定 1024，短边按比例取 16 的倍数（与后端 resolve_size 的口径一致）
+const CANVAS_LONG_SIDE = 1024;
+const RATIO_PAIRS = {
+  "1:1": [1, 1], "3:4": [3, 4], "9:16": [9, 16], "9:21": [9, 21],
+  "4:3": [4, 3], "16:9": [16, 9], "21:9": [21, 9],
+};
+
+function ratioPixels(rw, rh) {
+  const snap = (a, b) => Math.max(64, Math.round((CANVAS_LONG_SIDE * a) / b / 16) * 16);
+  return [rw >= rh ? CANVAS_LONG_SIDE : snap(rw, rh), rh >= rw ? CANVAS_LONG_SIDE : snap(rh, rw)];
+}
+
+// 改控件值。Nodes 2.0 里控件值存在 widget store 的状态对象上，必须先绑定再写，
+// 否则写的是游离副本：画面上看不出变化，编辑器也读不到新的画布尺寸。
+function writeCanvasPixels(node, widget, value) {
+  value = Math.round(value);
+  if (Number(widget.value) === value) return true;
+
+  pushWidgetVisibility(node, widget);
+  let ok = false;
+  try {
+    widget.value = value;
+    ok = Number(widget.value) === value;
+  } catch (error) {
+    /* 个别版本 setter 会抛，退回直接写内部状态 */
+  }
+  if (!ok) {
+    try {
+      if (widget._state) widget._state.value = value;
+      ok = Number(widget.value) === value;
+    } catch (error) {
+      ok = false;
+    }
+  }
+  if (!ok) console.warn(`[稿台] 画布像素写不进「${widget.name}」，当前仍是 ${widget.value}`);
+  node.setDirtyCanvas?.(true, true);
+  return ok;
+}
 
 // ---------------------------------------------------------------- 工具
 function findWidget(node, name) {
@@ -297,7 +365,8 @@ function findWidget(node, name) {
 
 function setHidden(node, widget, hidden) {
   if (!widget) return;
-  if (widget.__draftbenchHidden === hidden) return;
+  // 记的标记和控件实际状态都得对得上才算「已经处理过」：控件被框架重新注册时会自己改回去
+  if (widget.__draftbenchHidden === hidden && !!widget.hidden === !!hidden) return;
   widget.__draftbenchHidden = hidden;
 
   // Nodes 2.0（Vue 渲染）只看 hidden / options.hidden，老画布只看 computeSize，三样都设
@@ -311,6 +380,14 @@ function setHidden(node, widget, hidden) {
   } else {
     widget.hidden = widget.__draftbenchOrigHidden;
     if (widget.options) widget.options.hidden = widget.__draftbenchOrigOptionsHidden;
+  }
+  // Nodes 2.0 的坑：控件每次重新注册（setNodeId → registerWidget）都会从原始 options 重新
+  // 推导一遍可见性，而 widget.options 是个 Proxy（hidden 读的是 visibility 而不是原对象）。
+  // 只写 Proxy 的话，派生出来的必然是 false，隐藏会被自己那次注册又推回去。原始对象上也写一份。
+  try {
+    if (widget._rawOptions) widget._rawOptions.hidden = hidden;
+  } catch (e) {
+    /* 内部属性不一定可写，失败就算了 */
   }
 
   if (hidden) {
@@ -373,6 +450,8 @@ function applyLabels(node, labels, outputLabels) {
 function applyVisibility(node) {
   const type = node.type || node.comfyClass;
   if (!type || !type.startsWith(PREFIX) || !node.widgets) return;
+  // 版式框按比例回写 width / height 时会触发 onWidgetChanged，这里挡一下避免自我递归
+  if (node.__draftbenchSyncing) return;
 
   const get = (name) => findWidget(node, name)?.value;
   const advOn = !!get("advanced");
@@ -670,8 +749,122 @@ function applyKeyEntryToBaseUrl(node) {
   console.info(`[稿台] 已按 Key名称「${widget.value}」把接口地址同步为 ${entry.base_url}`);
 }
 
+// v2.13.0：官方「边界框」编辑器会把接进来的底图 drawImage(图, 0, 0, 宽, 高) 直接铺满，
+// 比例不一致就拉变形（它没有适配方式这个概念）。这里在 2D 上下文的 drawImage 上挂一层：
+// 只有被认成「稿台版式框编辑器画布」的 canvas 才改画法，别的画布一律原样透传。
+var tagEditorCanvases = () => {
+  const shells = document.querySelectorAll('[data-testid="node-widget"]');
+  for (const shell of shells) {
+    if (String(shell.getAttribute("data-widget-name") || "") !== "editor_state") continue;
+    const host = shell.closest("[data-widgets-grid-node-id]");
+    const canvas = shell.querySelector("canvas");
+    if (!host || !canvas) continue;
+    const id = String(host.getAttribute("data-widgets-grid-node-id") || "");
+    const node = (app.graph?._nodes || []).find(
+      (n) => String(n?.id) === id && (n.comfyClass || n.type) === "DraftbenchLayout",
+    );
+    if (!node) continue;
+    const mode = String(findWidget(node, "bg_fit")?.value || "裁剪");
+    if (canvas.dataset.dbFit !== mode) {
+      canvas.dataset.dbFit = mode;
+      nudgeEditorRedraw(canvas);
+      node.setDirtyCanvas?.(true, true);
+    }
+  }
+};
+
+// 官方编辑器只在「画布尺寸变了」或指针挪动时才重画（它盯着元素尺寸和宽高控件），
+// 单纯改个下拉它不知道。这里让它自己抖一下：把外层宽度临时收 1px，下一帧再还原，
+// 尺寸观察器被触发 → 它就会按新的适配方式重画一遍。
+var nudgeEditorRedraw = (canvas) => {
+  const box = canvas.parentElement;
+  if (!box) return;
+  try {
+    const prev = box.style.width;
+    box.style.width = "calc(100% - 2px)";
+    // 必须留出真一帧让尺寸观察器跑完，同帧改回去它看不到
+    setTimeout(() => {
+      box.style.width = prev || "";
+    }, 60);
+  } catch (error) {
+    /* 静默 */
+  }
+};
+
+var installDrawImageHook = () => {
+  if (CanvasRenderingContext2D.prototype.__dbPatched) return;
+  const proto = CanvasRenderingContext2D.prototype;
+  const original = proto.drawImage;
+  proto.drawImage = function (image, ...rest) {
+    // 只接管官方的「整张铺满」调用：drawImage(img, 0, 0, w, h)
+    const mode = this.canvas?.dataset?.dbFit;
+    if (mode && mode !== "拉伸" && rest.length === 4 && rest[0] === 0 && rest[1] === 0) {
+      const [dx, dy, dw, dh] = rest;
+      const iw = image?.naturalWidth || image?.width || 0;
+      const ih = image?.naturalHeight || image?.height || 0;
+      if (iw > 0 && ih > 0 && dw > 0 && dh > 0) {
+        const scale = mode === "留白" ? Math.min(dw / iw, dh / ih) : Math.max(dw / iw, dh / ih);
+        const sw = Math.min(iw, dw / scale);
+        const sh = Math.min(ih, dh / scale);
+        const sx = (iw - sw) / 2;
+        const sy = (ih - sh) / 2;
+        if (mode === "留白" && this.canvas) {
+          // 留白那档不裁图：先把整块画布铺黑，再把整张图等比贴中间
+          this.fillStyle = "#000";
+          this.fillRect(dx, dy, dw, dh);
+          return original.call(this, image, dx + (dw - sw * scale) / 2, dy + (dh - sh * scale) / 2, sw * scale, sh * scale);
+        }
+        return original.call(this, image, sx, sy, Math.max(1, sw), Math.max(1, sh), dx, dy, dw, dh);
+      }
+    }
+    return original.call(this, image, ...rest);
+  };
+  proto.__dbPatched = true;
+};
+
+var startCanvasWatchdog = () => {
+  if (window.__draftbenchWatchdog) return;
+  // v2.11.2：这个版本的下拉框改值不会走到节点的 onWidgetChanged（事件层靠不住），
+  // 加一个 500ms 的轻量巡检兜底：比例对应的像素对不上，或者该藏的控件还露着，就立刻同步一次。
+  window.__draftbenchWatchdog = setInterval(() => {
+    const nodes = app.graph?._nodes || app.graph?.nodes || [];
+    for (const node of nodes) {
+      const type = node?.type;
+      if (!type || !type.startsWith(PREFIX)) continue;
+      try {
+        if (type === "DraftbenchLayout") {
+          const pair = RATIO_PAIRS[String(findWidget(node, "size")?.value || "")];
+          if (!pair) continue;
+          const [wantW, wantH] = ratioPixels(pair[0], pair[1]);
+          const wW = node.__dbCanvasW || findWidget(node, "width");
+          const hW = node.__dbCanvasH || findWidget(node, "height");
+          if (!wW || !hW) continue;
+          const drifted = Number(wW.value) !== wantW || Number(hW.value) !== wantH;
+          const exposed = !wW.hidden || !hW.hidden;
+          if (drifted || exposed) applyVisibility(node);
+        } else if (type === "DraftbenchImage") {
+          const sizeWidget = findWidget(node, "size");
+          if (sizeWidget && !sizeWidget.hidden && inputConnected(node, "layout_ratio")) applyVisibility(node);
+        }
+      } catch (error) {
+        /* 静默：巡检不能影响画布操作 */
+      }
+    }
+    try {
+      tagEditorCanvases();
+    } catch (error) {
+      /* 静默：认画布失败不影响画框 */
+    }
+  }, 500);
+};
+
 app.registerExtension({
   name: "Draftbench.Layout",
+
+  setup() {
+    installDrawImageHook();
+    startCanvasWatchdog();
+  },
 
   async beforeRegisterNodeDef(nodeType, nodeData) {
     const type = nodeData?.name;
@@ -687,6 +880,15 @@ app.registerExtension({
       sanitizeWidgets(node);
       if (groups) syncMediaSockets(node, groups);
       applyVisibility(node);
+      // Nodes 2.0 会在节点挂载后自己再注册一遍控件（从 options 重新推导可见性），
+      // 这一遍可能把刚藏好的控件又放出来。挂载完成后补一次，让最终状态是对的。
+      setTimeout(() => {
+        try {
+          applyVisibility(node);
+        } catch (e) {
+          /* 静默 */
+        }
+      }, 400);
       hookCountWidget(node);
     };
 
@@ -783,3 +985,14 @@ app.registerExtension({
     };
   },
 });
+
+// 这个版本的前端有时在扩展注册之后才跑完 setup，挂不上就整段不生效；
+// 所以再在模块加载结束时自己补一次（两个函数都有「已装过」保护，重复调用无害）。
+setTimeout(() => {
+  try {
+    installDrawImageHook();
+    startCanvasWatchdog();
+  } catch (e) {
+    console.warn("[稿台] 编辑器兜底初始化失败", e);
+  }
+}, 0);

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import importlib.util
+import inspect
 import io
 import os
 import sys
@@ -38,7 +39,7 @@ def check_schema(pkg):
         "DraftbenchPreview": ("STRING", "IMAGE", "STRING"),
         "DraftbenchExport": ("STRING",),
         "DraftbenchLongImage": ("IMAGE", "STRING"),
-        "DraftbenchLayout": ("STRING", "IMAGE", "MASK", "STRING", "IMAGE", "IMAGE"),
+        "DraftbenchLayout": ("STRING", "IMAGE", "MASK", "STRING", "IMAGE", "IMAGE", "STRING"),
         "DraftbenchComposite": ("IMAGE", "STRING", "STRING"),
         "DraftbenchGrid": ("IMAGE", "STRING"),
         "DraftbenchUpload": ("STRING", "STRING"),
@@ -56,6 +57,13 @@ def check_schema(pkg):
                     ok = isinstance(name_key, str) or isinstance(name_key, list)
                     assert ok, f"{name}.{key} 的类型声明不合法：{name_key!r}"
         print(f"  [ok] {name}: required={list(schema['required'])} optional={len(schema.get('optional', {}))} 个")
+
+    # v2.11.0：宽高比要能以纯 STRING 接入点接进来（下拉框转输入会被类型校验挡掉）
+    ratio_spec = pkg.NODE_CLASS_MAPPINGS["DraftbenchImage"].INPUT_TYPES()["optional"]["layout_ratio"]
+    assert ratio_spec[0] == "STRING" and ratio_spec[1].get("forceInput") is True, "layout_ratio 必须是 forceInput 的 STRING 接入点"
+    assert "layout_ratio" in inspect.signature(pkg.NODE_CLASS_MAPPINGS["DraftbenchImage"].generate).parameters, \
+        "generate 没有接住 layout_ratio"
+    print("  [ok] 版式框宽高比接入点（STRING · forceInput → generate）")
 
 
 def check_config():
@@ -853,6 +861,8 @@ def check_layout_node(pkg):
         coord_mode=lay.COORD_NORM,
     )
     prompt, markup, mask, layout_text, preview = out["result"][:5]
+    # 末路输出宽高比，直接接图像节点的「宽高比」
+    assert out["result"][6] == "1:1", out["result"][6]
 
     assert prompt.startswith("电商详情页首屏"), prompt
     assert prompt.count("<bbox>") == 2, prompt
@@ -891,34 +901,42 @@ def check_layout_node(pkg):
     assert data["boxes"][1]["text"] == "限时 5 折", data["boxes"][1]
     assert data["boxes"][1]["bbox_px"] == [64, 576, 448, 704], data["boxes"][1]
 
-    # 底图接上：标记图跟底图等大，画布尺寸被忽略
-    bg = torch.rand(1, 640, 480, 3)  # 高 640 / 宽 480
-    out = node.build(editor_state=editor_state, width=1024, height=1024, background=bg)
-    _, markup, mask, layout_text, _ = out["result"][:5]
-    assert tuple(markup.shape) == (1, 640, 480, 3), markup.shape
-    assert tuple(mask.shape) == (640, 480), mask.shape
-    assert json.loads(layout_text)["width"] == 480, layout_text[:120]
+    # v2.10.1：画布由「宽高比 + 分辨率」定形；接底图时底图按比例填满裁切，不再反过来改画布
+    dark = torch.zeros(1, 640, 480, 3)  # 3:4 竖图，和 9:16 画布比例不同
+    out = node.build(
+        editor_state=editor_state, width=1024, height=1024,
+        size="9:16", resolution=1.0, background=dark,
+    )
+    markup = out["result"][1]
+    mask = out["result"][2]
+    layout_text = out["result"][3]
+    images_out = out["result"][5]
+    assert out["result"][6] == "9:16", out["result"][6]
+    # 9:16 @1K = 768x1360（与图像节点同一套换算）
+    assert tuple(markup.shape) == (1, 1360, 768, 3), markup.shape
+    assert tuple(mask.shape) == (1360, 768), mask.shape
+    assert json.loads(layout_text)["width"] == 768, layout_text[:120]
+    assert tuple(images_out.shape) == (1, 1360, 768, 3), images_out.shape
 
-    # 底图必须一起透传，并且排在 batch 第 1 张（@图1 = 底图）
-    ref = torch.rand(1, 640, 480, 3)
-    passed = node.build(
-        editor_state=editor_state, width=1024, height=1024, background=bg, image=ref
+    # 底图必须一起透传，并且排在 batch 第 1 张（@图1 = 底图）；素材顺延并统一到画布尺寸
+    ref = torch.ones(1, 200, 320, 3)
+    mixed = node.build(
+        editor_state=editor_state, size="9:16", background=dark, image=ref
     )["result"][5]
-    assert tuple(passed.shape) == (2, 640, 480, 3), passed.shape
-    assert torch.allclose(passed[0], bg[0], atol=1e-2), "第 1 张必须是底图"
-    assert torch.allclose(passed[1], ref[0], atol=1e-2), "素材应顺延到第 2 张"
+    assert tuple(mixed.shape) == (2, 1360, 768, 3), mixed.shape
+    assert float(mixed[0].mean()) < 0.02, "第 1 张必须是底图"
+    assert float(mixed[1].mean()) > 0.98, "素材应顺延到第 2 张"
 
     # 只接底图、没接素材：透传 1 张，不报错
-    only_bg = node.build(editor_state=editor_state, background=bg)["result"][5]
-    assert tuple(only_bg.shape) == (1, 640, 480, 3), only_bg.shape
+    only_bg = node.build(editor_state=editor_state, size="9:16", background=dark)["result"][5]
+    assert tuple(only_bg.shape) == (1, 1360, 768, 3), only_bg.shape
 
-    # 素材与底图尺寸不同（实机 1920 vs 2304）：按底图尺寸缩放后拼接，不能报错
+    # 素材与画布尺寸不同（实机 1920 vs 2304）：按画布尺寸缩放后拼接，不能报错
     odd = torch.rand(1, 200, 320, 3)
     mixed = node.build(
-        editor_state=editor_state, background=bg, image=odd, image_2=odd
+        editor_state=editor_state, size="9:16", background=dark, image=odd, image_2=odd
     )["result"][5]
-    assert tuple(mixed.shape) == (3, 640, 480, 3), mixed.shape
-    assert torch.allclose(mixed[0], bg[0], atol=1e-2), "第 1 张仍是底图"
+    assert tuple(mixed.shape) == (3, 1360, 768, 3), mixed.shape
 
     # 纯翻译：喂原生节点的 bboxes（像素）与 elements（0~999 [ymin,xmin,ymax,xmax]）
     native = [[{"x": 0, "y": 0, "width": 512, "height": 512, "metadata": {"type": "obj", "desc": "左"}}]]
@@ -931,7 +949,30 @@ def check_layout_node(pkg):
     empty = node.build(editor_state=[], width=1024, height=1024)["result"]
     assert empty[0] == "" and float(empty[2].max()) == 0.0, empty[0]
 
-    print("  [ok] 版式框（归一化 / 像素口径 / 标记图透明度 / JSON / 底图对齐 / 原生 bboxes 兼容）")
+    # v2.12.0「图片适配」：裁剪 / 拉伸 / 留白 三种摆放方式
+    half = torch.zeros(1, 640, 480, 3)
+    half[:, :128, :, 0] = 1.0   # 上 1/5 红
+    half[:, 128:, :, 2] = 1.0   # 下 4/5 蓝
+    crop_mode = node.build(editor_state=editor_state, size="16:9", background=half, bg_fit="裁剪")["result"][5]
+    stretch_mode = node.build(editor_state=editor_state, size="16:9", background=half, bg_fit="拉伸")["result"][5]
+    letter_mode = node.build(editor_state=editor_state, size="16:9", background=half, bg_fit="留白")["result"][5]
+    for name, img in (("裁剪", crop_mode), ("拉伸", stretch_mode), ("留白", letter_mode)):
+        assert tuple(img.shape) == (1, 768, 1360, 3), f"{name} 输出尺寸不对：{img.shape}"
+    # 拉伸：整张图都在，顶行是红、底行是蓝
+    assert float(stretch_mode[0, 0, :, 0].mean()) > 0.9, "拉伸后顶行应当还是原图顶部的红"
+    assert float(stretch_mode[0, -1, :, 2].mean()) > 0.9, "拉伸后底行应当还是原图底部的蓝"
+    # 裁剪：等比填满后居中裁切，顶部那条红被裁掉了，但整张铺满、没有黑边
+    assert float(crop_mode[0, :, :, 0].max()) < 0.05, "裁剪模式不该保留原图最上面的红（那是被裁掉的部分）"
+    assert float(crop_mode[0, :, :, 2].min()) > 0.5, "裁剪模式必须铺满画布、不留白（整张都是原图的蓝）"
+    # 留白：等比例缩放居中，左右留黑边，画面本身不变形
+    assert float(letter_mode[0, 0, 0].max()) < 0.05 and float(letter_mode[0, 0, -1].max()) < 0.05, "留白模式两侧应当是黑边"
+    assert float(letter_mode[0, 0, 680, 0]) > 0.5, "留白模式下画面顶部应当还是原图（红）"
+    # 素材也走同一套适配：留白模式下素材不会变形
+    ref_wide = torch.ones(1, 100, 400, 3)
+    pair = node.build(editor_state=editor_state, size="16:9", background=half, image=ref_wide, bg_fit="留白")["result"][5]
+    assert tuple(pair.shape) == (2, 768, 1360, 3), pair.shape
+
+    print("  [ok] 版式框（归一化 / 像素口径 / 标记图透明度 / JSON / 底图对齐 / 原生 bboxes 兼容 / 图片适配三档）")
 
 
 def check_layout_mentions(pkg):
@@ -942,7 +983,10 @@ def check_layout_mentions(pkg):
     node = cls()
     schema = cls.INPUT_TYPES()
     assert "image" in schema.get("optional", {}), "版式框要能接素材图"
-    assert cls.RETURN_TYPES[-1] == "IMAGE" and cls.RETURN_NAMES[-1] == "images", cls.RETURN_TYPES
+    assert cls.RETURN_NAMES.index("images") == 5 and cls.RETURN_TYPES[5] == "IMAGE", cls.RETURN_TYPES
+    # v2.10.1：末尾追加「宽高比」，接给图像节点
+    assert cls.RETURN_NAMES[-1] == "ratio" and cls.RETURN_TYPES[-1] == "STRING", cls.RETURN_TYPES
+    assert "size" in schema.get("optional", {}) and "resolution" in schema.get("optional", {}), schema["optional"].keys()
 
     boxes = [{"x": 0, "y": 0, "width": 512, "height": 512, "metadata": {"type": "obj", "desc": "主视觉"}}]
     logo = torch.ones(1, 64, 64, 3)
@@ -956,7 +1000,7 @@ def check_layout_mentions(pkg):
         image=logo,
         image_2=badge,
     )
-    prompt, _, _, _, _, images = out["result"]
+    prompt, _, _, _, _, images = out["result"][:6]
     assert "@图1" in prompt and "@image1" not in prompt, prompt
     assert "@图2" in prompt, prompt
     assert "<bbox>" in prompt, prompt

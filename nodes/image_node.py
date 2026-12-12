@@ -101,6 +101,12 @@ class DraftbenchImageNode:
                     "tooltip": "版式标记图（接「稿台 版式框」的 markup）：与原图等大的透明 PNG，"
                                "非透明处表示可编辑区域，按 markup 字段发给 gpt-image 系列；网关不认时会自动去掉重试",
                 }),
+                # v2.11.0：版式框的宽高比用它直接接进来（纯 STRING 接入点，不受下拉框转换限制）
+                "layout_ratio": ("STRING", {
+                    "forceInput": True,
+                    "tooltip": "接「稿台 版式框」的「宽高比」输出（如 9:16）：接上后出图比例直接跟随版式框，"
+                               "「宽高比」下拉会被忽略并收起",
+                }),
             },
         }
 
@@ -129,6 +135,7 @@ class DraftbenchImageNode:
         custom_height=0,
         transparent=False,
         markup=None,
+        layout_ratio="",
         **kwargs,
     ):
         text_prompt = (prompt or "").strip()
@@ -147,10 +154,21 @@ class DraftbenchImageNode:
         text_prompt = resolve_with_log(text_prompt, {"图": ref_count}, log)
 
         final_size = resolve_size(size, resolution, custom_size, custom_width, custom_height)
+        # v2.11.0：版式框把宽高比接进来时，以版式框为准，下拉框的值不再参与
+        bound_ratio = str(layout_ratio or "").strip()
+        if bound_ratio:
+            if bound_ratio in ASPECT_RATIOS:
+                if bound_ratio != str(size).strip():
+                    log(f"宽高比跟随版式框：{bound_ratio}（面板上的「{size}」已忽略）")
+                final_size = resolve_size(bound_ratio, resolution)
+            else:
+                log(f"宽高比接入值「{bound_ratio}」认不出，仍按面板设置 {size} 出图")
         ignored = ignored_custom(size, custom_width, custom_height, custom_size)
         if ignored:
             log(f"提示：{ignored}")
-        if final_size and str(size).strip() == CUSTOM:
+        if final_size and bound_ratio in ASPECT_RATIOS:
+            log(f"尺寸换算：版式框 {bound_ratio} @ {float(resolution):g}K → {final_size}")
+        elif final_size and str(size).strip() == CUSTOM:
             w, h = (int(v) for v in final_size.split("x"))
             log(f"自定义尺寸：{int(custom_width) or w}x{int(custom_height) or h} → {final_size}")
         elif final_size and str(size).strip() in ASPECT_RATIOS:
@@ -184,7 +202,19 @@ class DraftbenchImageNode:
             tensor_to_pil(markup[0]).save(buf, format="PNG")
             markup_uri = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
             markup_state["on"] = True
-            log(f"版式标记图：{int(markup.shape[2])}x{int(markup.shape[1])}，按 markup 字段发送")
+            mark_w, mark_h = int(markup.shape[2]), int(markup.shape[1])
+            log(f"版式标记图：{mark_w}x{mark_h}，按 markup 字段发送")
+            # 标记图与出图比例不一致时提醒一句：模型会把标记图拉伸到出图尺寸
+            if final_size:
+                try:
+                    out_w, out_h = (int(v) for v in final_size.split("x"))
+                    if abs(mark_w / mark_h - out_w / out_h) > 0.01:
+                        log(
+                            f"提示：标记图 {mark_w}x{mark_h} 与出图 {final_size} 比例不一致，"
+                            "标记框位置会被拉伸；把版式框的「画布比例 / 分辨率」和这里对齐即可"
+                        )
+                except (ValueError, ZeroDivisionError):
+                    pass
 
         def attach_markup(body: dict[str, Any]) -> dict[str, Any]:
             payload = dict(body)

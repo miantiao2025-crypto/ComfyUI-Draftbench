@@ -14,6 +14,8 @@ spec.loader.exec_module(mod)
 
 # v1.3 起允许出现在 advanced 之后的追加项
 TAIL_ALLOWED = {"aspect", "generate_audio", "media_layout", "video_urls", "audio_urls", "custom_width", "custom_height", "transparent", "markup", "resume_task_id", "api_key_file", "key_name", "auto_upload"}
+# v2.11.0 起版式框宽高比以纯接入点（forceInput，不占控件位）追加到图像节点末尾
+TAIL_ALLOWED |= {"layout_ratio"}
 # v2.6.0 起提示词节点在 advanced 之后追加补充提示词框（prompt_in / prompt_in_2 … prompt_in_10）
 TAIL_ALLOWED |= {"prompt_in"} | {f"prompt_in_{i}" for i in range(2, 11)}
 

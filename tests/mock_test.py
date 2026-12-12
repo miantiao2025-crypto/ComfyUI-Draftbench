@@ -55,6 +55,7 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     poll_count = 0
     edit_submits = 0
+    img_polls = 0
 
     def log_message(self, *args):  # 静音
         pass
@@ -79,6 +80,19 @@ class Handler(BaseHTTPRequestHandler):
         base = f"http://127.0.0.1:{self.server.server_port}"
         if self.path == "/files/out.mp4":
             return self._raw(MP4, "video/mp4")
+        if self.path == "/files/out.png":
+            return self._raw(PNG, "image/png")
+        if self.path == "/v1/tasks/img_task_1":
+            # 模拟方舟 seedream 的异步图片任务：先 processing，再 completed + data[].url
+            Handler.img_polls += 1
+            if Handler.img_polls == 1:
+                return self._json({"id": "img_task_1", "status": "processing"})
+            return self._json({
+                "id": "img_task_1",
+                "status": "completed",
+                "data": [{"url": f"{base}/files/out.png", "size": "1024x1024"}],
+                "usage": {"output": {"image_1_5k_count": 1}},
+            })
         if self.path.endswith("/content"):
             return self._raw(MP4, "video/mp4")
         if self.path == "/v1/videos/generations/task_sora":
@@ -124,6 +138,16 @@ class Handler(BaseHTTPRequestHandler):
             # 模拟「只收 JSON」的网关：multipart 直接按文本解析失败
             if "fake-jsononly" in body.decode("latin-1") and "multipart/form-data" in record["ctype"]:
                 return self._json({"error": {"message": "Request body must be valid UTF-8"}}, 400)
+            payload = record["json"] or {}
+            if payload.get("model") == "fake-async":
+                # 任务回执：没有 data，只有 id/status/poll_url
+                return self._json({"id": "img_task_1", "status": "pending", "poll_url": "/v1/tasks/img_task_1"})
+            if payload.get("model") == "fake-qualitygate" and "quality" in payload:
+                # 方舟 seedream 拒收 quality 时的原话
+                return self._json({
+                    "error": {"type": "invalid_request_error", "code": "invalid_parameter",
+                              "message": "Invalid image parameters for the selected model"}
+                }, 400)
             return self._json({"data": [{"b64_json": base64.b64encode(PNG).decode()}]})
         if self.path == "/v1/videos/generations":
             return self._json({"id": "task_sora", "status": "queued"})
@@ -247,6 +271,26 @@ def main():
         assert "multipart/form-data" not in edits[0]["ctype"], "仍在先试 multipart"
         assert edits[0]["json"] is not None
         print("  [ok] 图像节点（网关拒收 multipart 已被记住，第二次直接走 JSON）")
+
+        # ---- 节点 3：异步任务回执（seedream 类）→ 自动轮询 /tasks/{id} 取图 ----
+        RECORDS.clear()
+        Handler.img_polls = 0
+        out = img_node.generate(api_config, "一只猫", "fake-async", size="512x512")
+        assert tuple(out["result"][0].shape)[0] == 1, out["result"][0].shape
+        polls = [r for r in RECORDS if r["method"] == "GET" and r["path"] == "/v1/tasks/img_task_1"]
+        assert len(polls) == 2, f"应轮询两次直到 completed，实际 {len(polls)} 次"
+        assert out["result"][1].startswith("http://"), out["result"][1]
+        print("  [ok] 图像节点（异步任务回执 → 轮询 /tasks 取图）")
+
+        # ---- 节点 3：模型拒收 quality（seedream 原话）→ 精简参数自动重试 ----
+        RECORDS.clear()
+        out = img_node.generate(api_config, "一只猫", "fake-qualitygate", size="512x512", quality="high")
+        assert tuple(out["result"][0].shape)[0] == 1, out["result"][0].shape
+        gens = [r for r in RECORDS if r["path"] in ("/v1/images/generations", "/v1/images/edits")]
+        assert len(gens) == 2, f"应有一次失败加一次精简重试，实际 {len(gens)} 次"
+        assert gens[0]["json"].get("quality") == "high", gens[0]["json"].get("quality")
+        assert "quality" not in gens[1]["json"], f"重试时 quality 应被摘掉：{gens[1]['json']}"
+        print("  [ok] 图像节点（Invalid image parameters → 摘掉 quality 重试）")
 
         # ---- 节点 4：视频（openai_sora：提交→轮询→content） ----
         vid_node = pkg.NODE_CLASS_MAPPINGS["DraftbenchVideo"]()

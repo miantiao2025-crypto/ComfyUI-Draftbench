@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import math
 import re
+import time
 from typing import Any
 
 import torch
@@ -21,8 +22,9 @@ from ..draftbench.media import (
     tensor_to_pil,
 )
 from ..draftbench.mentions import resolve_with_log
-from ..draftbench.parsing import extract_b64, extract_error, extract_url
+from ..draftbench.parsing import extract_b64, extract_error, extract_status, extract_task_id, extract_url
 from ..draftbench.sizing import ASPECT_RATIOS, CUSTOM, ignored_custom, resolve_size
+from ..draftbench.usage import usage_line
 
 
 class DraftbenchImageNode:
@@ -203,12 +205,12 @@ class DraftbenchImageNode:
                 else:
                     body["quality"] = quality
             if int(seed) >= 0:
-                if slim:
+                if slim or extra_lean:
                     skipped.append("seed")
                 else:
                     body["seed"] = int(seed)
             if (negative_prompt or "").strip():
-                if slim:
+                if slim or extra_lean:
                     skipped.append("negative_prompt")
                 else:
                     body["negative_prompt"] = negative_prompt.strip()
@@ -296,6 +298,10 @@ class DraftbenchImageNode:
             f"{'文生图' if batch is None else '图生图'} → {url} | "
             f"model={model_name} size={final_size or 'auto'} n={n}"
         )
+        # 非默认附加字段单独打一行：400 时能立刻看出是哪个字段惹的（如 seedream 不吃 quality）
+        extras = [key for key in common if key not in ("model", "prompt", "size", "n")]
+        if extras:
+            log(f"附加字段：{', '.join(extras)}")
 
         try:
             resp = send(common)
@@ -318,9 +324,17 @@ class DraftbenchImageNode:
                 if remember_slim_model(model_name):
                     log(f"已记住 {model_name} 只吃精简参数，下次直接精简发送")
 
+        # 有的模型（如 doubao-seedream-5-5）在网关上是异步任务：先回 {id, status, poll_url}，
+        # 图要等 /tasks/{id} 变成 completed 才给。这里统一等它出结果再往下走。
+        resp = self._await_task(resp, session, api_config)
+
         blobs, urls = self._collect(resp, session, api_config)
         if not blobs:
             raise RuntimeError(f"没有从响应中取到图片：{extract_error(resp)}")
+
+        usage_text = usage_line(resp.get("usage") if isinstance(resp, dict) else None, "图像")
+        if usage_text:
+            log(usage_text)
 
         tensors = []
         masks: list[Any] = []
@@ -406,6 +420,67 @@ class DraftbenchImageNode:
             log(f"合并 {len(items)} 路图像输入 → 共 {out.shape[0]} 张")
         return out
 
+    # ------------------------------------------------------------------ 异步任务
+    def _await_task(self, resp: Any, session, api_config, interval: int = 3, max_wait: int = 900):
+        """响应是「已提交、待完成」的任务回执时，轮询到出图为止。
+
+        方舟系的 doubao-seedream 在统一网关上是异步的：
+        提交只回 ``{"id": "...", "status": "pending", "poll_url": "/unified/v1/tasks/<id>"}``，
+        图片地址在 ``data[0].url``、用量在 ``usage.output.image_1_5k_count``。
+        同步返回 data[] 的网关不受影响，直接原样返回。
+        """
+        if not isinstance(resp, dict):
+            return resp
+        if isinstance(resp.get("data"), list) and resp["data"]:
+            return resp  # 已经拿到图了
+
+        status = extract_status(resp)
+        task_id = extract_task_id(resp)
+        if not task_id or status not in ("pending", "running"):
+            return resp  # 不是任务型响应，交给原来的解析逻辑
+
+        query_url = api_config.url(_poll_path(resp, task_id))
+        log(f"该模型走异步任务（{task_id}，状态 {status}），轮询 {query_url}")
+
+        start = time.time()
+        last_status = status
+        next_beat = start + 30.0
+        while True:
+            try:
+                import comfy.model_management as mm
+
+                mm.throw_exception_if_processing_interrupted()
+            except ImportError:
+                pass
+
+            time.sleep(max(1, interval))
+            data = request_json(session, api_config, "GET", query_url)
+            state = extract_status(data)
+            if state != last_status:
+                log(f"任务状态：{state}")
+                last_status = state
+
+            if state == "succeeded":
+                if isinstance(data.get("data"), list) and data["data"]:
+                    return data
+                url = extract_url(data)
+                if url:  # 少数网关只回一个地址
+                    return {"data": [{"url": url}], "usage": data.get("usage")}
+                raise RuntimeError(f"任务 {task_id} 已完成但没有返回图片：{extract_error(data)}")
+
+            if state == "failed":
+                raise RuntimeError(f"任务 {task_id} 失败：{extract_error(data)}")
+
+            now = time.time()
+            if now >= next_beat:
+                log(f"已等待 {int(now - start)}s（状态 {state or 'unknown'}，上限 {max_wait}s）")
+                next_beat = now + 30.0
+            if now - start > max_wait:
+                raise TimeoutError(
+                    f"等待 {int(now - start)}s（上限 {max_wait}s）后图片任务 {task_id} 仍未完成，"
+                    f"最后状态：{last_status or 'unknown'}。任务可能仍在网关侧执行，稍后重跑可能重复计费。"
+                )
+
     def _collect(self, resp: Any, session, api_config):
         """把 data[] 里的 base64 / url 全部取出来转成二进制。"""
         blobs: list[bytes] = []
@@ -474,11 +549,33 @@ def _json_image_payload(form: dict, uris: list[str], shape: str = "array") -> di
 _PARAM_ERROR_HINTS = (
     "invalid or unsupported",
     "unsupported parameter",
+    "unsupported param",
     "unknown parameter",
     "unrecognized",
     "not supported for this model",
     "extra fields not permitted",
+    "invalid image parameters",   # 方舟 seedream：quality 之类不认时的原话
+    "invalid_parameter",
+    "invalid value",
 )
+
+
+def _poll_path(resp: Any, task_id: str) -> str:
+    """把回执里的 poll_url 折成相对 base_url 的路径。
+
+    网关给的是 `/unified/v1/tasks/<id>`，而 base_url 已经带到 `/unified/v1`，
+    直接拼会变成 `/unified/v1/unified/v1/tasks/<id>`，所以从 `/tasks/` 起截。
+    """
+    raw = resp.get("poll_url") if isinstance(resp, dict) else None
+    if isinstance(raw, str) and raw.strip():
+        text = raw.strip()
+        idx = text.find("/tasks/")
+        if idx >= 0:
+            return text[idx:]
+        if text.startswith(("http://", "https://")):
+            return text
+        return text if text.startswith("/") else "/" + text
+    return f"/tasks/{task_id}"
 
 
 def _is_param_error(exc) -> bool:

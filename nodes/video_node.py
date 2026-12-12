@@ -24,6 +24,7 @@ from ..draftbench.media import (
 from ..draftbench.mentions import resolve_with_log
 from ..draftbench.parsing import extract_error, extract_status, extract_task_id, extract_url
 from ..draftbench.sizing import CUSTOM, ignored_custom, resolve_video_size
+from ..draftbench.usage import usage_line
 
 LAYOUT_CONTENT = "content 数组（方舟/即梦）"
 
@@ -576,6 +577,9 @@ class DraftbenchVideoNode:
                 last_status = status
 
             if status == "succeeded":
+                usage_text = usage_line(resp.get("usage") if isinstance(resp, dict) else None, "视频")
+                if usage_text:
+                    log(usage_text)
                 url = extract_url(resp)
                 if url:
                     return download_bytes(session, api_config, url)

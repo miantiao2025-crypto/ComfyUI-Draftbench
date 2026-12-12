@@ -15,6 +15,7 @@ from ..draftbench.media import (
 )
 from ..draftbench.mentions import resolve_with_log
 from ..draftbench.parsing import extract_error, extract_text
+from ..draftbench.usage import usage_line
 
 
 class DraftbenchTextNode:
@@ -174,9 +175,9 @@ class DraftbenchTextNode:
         if not text:
             raise RuntimeError(f"响应里没有取到文本内容：{extract_error(resp)}")
 
-        usage = resp.get("usage") if isinstance(resp, dict) else None
-        if isinstance(usage, dict):
-            log(f"用量：prompt={usage.get('prompt_tokens')} completion={usage.get('completion_tokens')}")
+        line = usage_line(resp.get("usage") if isinstance(resp, dict) else None, "文本")
+        if line:
+            log(line)
 
         return {"ui": {"text": [text]}, "result": (text,)}
 

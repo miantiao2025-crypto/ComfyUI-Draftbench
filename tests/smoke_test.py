@@ -1659,6 +1659,71 @@ def check_text_markers(pkg):
     print("  [ok] 行内标记（键值 / 简写 / 认不出当正文 / 逐条改色与字号 / 空标记提示）")
 
 
+def check_usage():
+    """v2.9.0：文本 / 图像 / 视频三种 usage 形态都要能整理成一行中文日志。"""
+    from comfy_draftbench.draftbench.usage import format_usage, usage_line
+
+    cases = [
+        # 文本（OpenAI 兼容，带 details 里的 0 分项）
+        (
+            {
+                "prompt_tokens": 7860,
+                "completion_tokens": 1662,
+                "total_tokens": 9522,
+                "prompt_tokens_details": {"cached_tokens": 0, "audio_tokens": 0},
+                "completion_tokens_details": {"reasoning_tokens": 0},
+            },
+            "输入 7,860 · 输出 1,662 · 合计 9,522 tokens",
+        ),
+        # 图像（gpt-image 系）
+        (
+            {"input_tokens": 123, "output_tokens": 456, "total_tokens": 579},
+            "输入 123 · 输出 456 · 合计 579 tokens",
+        ),
+        # 视频（方舟 Seedance，嵌在 output 里）
+        ({"output": {"video_tokens": 260100}}, "视频 260,100 tokens"),
+        # 图像按张计费（方舟 Seedream，只给 1.5K/2K/4K 的张数）
+        ({"output": {"image_1_5k_count": 1}}, "1.5K 图 1 张"),
+        ({"output": {"image_2k_count": 2}}, "2K 图 2 张"),
+        # 只有合计
+        ({"total_tokens": 5}, "合计 5 tokens"),
+        # 没给合计：输入 + 输出补一个
+        ({"input_tokens": 7, "output_tokens": 3}, "输入 7 · 输出 3 · 合计 10 tokens"),
+        # 认不出来就不打印
+        ({}, ""),
+        (None, ""),
+        ({"foo": "bar"}, ""),
+    ]
+    for usage, expect in cases:
+        got = format_usage(usage)
+        assert got == expect, f"usage={usage} 期望 {expect!r}，实际 {got!r}"
+
+    assert usage_line({"output": {"video_tokens": 100}}, "视频") == "用量（视频）：视频 100 tokens"
+    assert usage_line({}, "图像") == ""
+    print("  [ok] 用量格式（文本 / 图像 / 视频 / 合计兜底 / 无字段时不打印）")
+
+
+def check_image_async():
+    """v2.9.1：seedream 这类异步任务回执要能被认出并拼对轮询路径。"""
+    from comfy_draftbench.draftbench.http_api import APIError
+    from comfy_draftbench.nodes.image_node import _is_param_error, _poll_path
+
+    # 方舟 seedream 拒收 quality 时的原话，必须判成「参数问题」才会触发精简重试
+    exc = APIError(
+        "POST .../images/generations 返回 HTTP 400：Invalid image parameters for the selected model",
+        status=400,
+        body='{"error":{"code":"invalid_parameter","message":"Invalid image parameters for the selected model"}}',
+    )
+    assert _is_param_error(exc) is True, "seedream 的 400 应触发精简参数重试"
+    # multipart 编码问题不是参数问题，不能被当成参数错去砍字段
+    assert _is_param_error(APIError("Request body must be valid UTF-8", 400, "Request body must be valid UTF-8")) is False
+
+    assert _poll_path({"poll_url": "/unified/v1/tasks/abc"}, "abc") == "/tasks/abc"
+    assert _poll_path({"poll_url": "https://gw.example.com/unified/v1/tasks/abc"}, "abc") == "/tasks/abc"
+    assert _poll_path({}, "abc") == "/tasks/abc"
+    print("  [ok] 图像异步任务（seedream 400 识别 + poll_url 折算）")
+
+
 def check_proxy_fallback():
     """v2.8.4：环境变量带来的代理死掉时要自动退直连，别让整条链路跟着废。"""
     import requests
@@ -1757,6 +1822,8 @@ def main():
     check_key_entries()
     check_parsing()
     check_sizing()
+    check_usage()
+    check_image_async()
     check_proxy_fallback()
 
     print("[4/4] 媒体编解码")

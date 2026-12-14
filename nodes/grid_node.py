@@ -1,4 +1,4 @@
-"""节点 11：稿台 宫格拼图 —— 多张图自动排成宫格，按最长边定分辨率。"""
+"""节点 11：CaiZidong视觉工场 宫格拼图 —— 多张图自动排成宫格，按最长边定分辨率。"""
 
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ class DraftbenchGridNode:
     输出分辨率只按最长边定，另一条边跟着格子比例走；留白和间距保持透明。
     """
 
-    CATEGORY = "稿台"
+    CATEGORY = "CaiZidong视觉工场"
     FUNCTION = "build"
     NO_ADVANCED = True
     RETURN_TYPES = ("IMAGE", "STRING")
@@ -143,7 +143,7 @@ class DraftbenchGridNode:
     ):
         image_items = _collect_indexed(kwargs, image, "image")
         if not image_items:
-            raise ValueError("宫格拼图：没有图片。接「加载图像」或「稿台 图像生成」的 image 输出")
+            raise ValueError("宫格拼图：没有图片。接「加载图像」或「CaiZidong视觉工场 图像生成」的 image 输出")
 
         mask_items = {index: value for index, value in _collect_indexed(kwargs, mask, "mask")}
 
@@ -175,11 +175,11 @@ class DraftbenchGridNode:
         line = describe(info)
         if saved_path:
             line = f"{line} → {saved_path}"
-        print(f"[稿台] 宫格拼图：{line}", flush=True)
+        print(f"[CaiZidong视觉工场] 宫格拼图：{line}", flush=True)
 
         preview = save_preview_ui(pil_to_tensor_image(canvas), "draftbench_grid")
         return {"ui": {"images": preview}, "result": (pil_to_tensor_image(canvas), line)}
 
 
 NODE_CLASS_MAPPINGS = {"DraftbenchGrid": DraftbenchGridNode}
-NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchGrid": "稿台 宫格拼图 (Draftbench)"}
+NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchGrid": "CaiZidong视觉工场 宫格拼图"}

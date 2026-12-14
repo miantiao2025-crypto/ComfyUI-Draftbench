@@ -429,7 +429,7 @@ function updateCaret(node, row, ta) {
       row.status.textContent = "已接上";
       row.status.style.color = "#7fa884";
     }
-    console.info("[稿台] 文案光标跟踪已接上（v1.14.0）");
+    console.info("[CaiZidong视觉工场] 文案光标跟踪已接上（v1.14.0）");
   }
 }
 
@@ -650,7 +650,7 @@ app.registerExtension({
           const row = ensureRow(node);
           if (row) node.setSize([Math.max(node.size[0], 380), node.size[1]]);
         } catch (e) {
-          console.warn("[稿台] 字色选择器初始化失败", e);
+          console.warn("[CaiZidong视觉工场] 字色选择器初始化失败", e);
         }
       }, 0);
       return result;

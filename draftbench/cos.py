@@ -136,7 +136,7 @@ def _urlopen(request: "urllib.request.Request", timeout: int):
     except urllib.error.URLError as exc:
         if not _proxy_failure(exc):
             raise
-        print(f"[稿台] COS 环境代理连不上（{exc.reason}），已改为直连重试", flush=True)
+        print(f"[CaiZidong视觉工场] COS 环境代理连不上（{exc.reason}），已改为直连重试", flush=True)
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         return opener.open(request, timeout=timeout)
 

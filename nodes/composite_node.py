@@ -95,13 +95,13 @@ class DraftbenchCompositeNode:
     只做像素级贴图，不调接口：logo 用原文件，不变形、不被模型重画。
     """
 
-    CATEGORY = "稿台"
+    CATEGORY = "CaiZidong视觉工场"
     FUNCTION = "compose"
     NO_ADVANCED = True
     RETURN_TYPES = ("IMAGE", "STRING", "STRING")
     RETURN_NAMES = ("合成图", "说明", "分层数据")
     DESCRIPTION = (
-        "把素材图按「稿台 版式框」的坐标贴到底图上：版式负责留位、素材负责保真。"
+        "把素材图按「CaiZidong视觉工场 版式框」的坐标贴到底图上：版式负责留位、素材负责保真。"
         "支持多路素材、铺满/完整装入、九宫格对齐、内边距、圆角。"
         "「文案」一行一条，依次排进版式里的文字框，字号默认按框面积自适应，可指定字体 / 行距 / 字色 / 对齐；"
         "行首写 [字号=48 色=#C43E30 字体=黑体 对齐=右] 可以只改这一条。"
@@ -112,11 +112,11 @@ class DraftbenchCompositeNode:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "base": ("IMAGE", {"tooltip": "底图：通常接「稿台 图像生成」的 image"}),
+                "base": ("IMAGE", {"tooltip": "底图：通常接「CaiZidong视觉工场 图像生成」的 image"}),
                 "layout": ("STRING", {
                     "default": "",
                     "multiline": True,
-                    "tooltip": "接「稿台 版式框」的「坐标JSON」输出；这是数据输入，不要手填（画布尺寸在版式框节点上设）",
+                    "tooltip": "接「CaiZidong视觉工场 版式框」的「坐标JSON」输出；这是数据输入，不要手填（画布尺寸在版式框节点上设）",
                 }),
             },
             "optional": {
@@ -180,7 +180,7 @@ class DraftbenchCompositeNode:
                     "default": "",
                     "multiline": True,
                     "tooltip": "文案：一行一条（空行忽略），第 1 条排进第 1 个「文字框」，第 2 条排第 2 个…"
-                    "条内不用手动换行，长了自己按框宽折行。也可以接「稿台 文本生成」的 text 覆盖",
+                    "条内不用手动换行，长了自己按框宽折行。也可以接「CaiZidong视觉工场 文本生成」的 text 覆盖",
                 }),
                 "font": (text_layer.font_names(), {
                     "default": text_layer.default_font(),
@@ -259,7 +259,7 @@ class DraftbenchCompositeNode:
         **kwargs,
     ):
         if base is None:
-            raise ValueError("没有底图：把「稿台 图像生成」的 image 接到 base 上")
+            raise ValueError("没有底图：把「CaiZidong视觉工场 图像生成」的 image 接到 base 上")
 
         batch = base.unsqueeze(0) if base.ndim == 3 else base
 
@@ -385,4 +385,4 @@ class DraftbenchCompositeNode:
 
 
 NODE_CLASS_MAPPINGS = {"DraftbenchComposite": DraftbenchCompositeNode}
-NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchComposite": "稿台 排版合成 (Draftbench)"}
+NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchComposite": "CaiZidong视觉工场 排版合成"}

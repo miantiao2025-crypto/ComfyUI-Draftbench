@@ -1,4 +1,4 @@
-"""版式坐标解析：把「稿台 版式框」的 layout JSON（以及各种手滑形态）变成框列表。
+"""版式坐标解析：把「CaiZidong视觉工场 版式框」的 layout JSON（以及各种手滑形态）变成框列表。
 
 v1.7.1：这个字段是**数据输入**，不该手填。真机遇到用户往里打了 `300,300`（以为是画布尺寸），
 报错却只说「不是合法 JSON」，看不出问题在哪。现在：
@@ -99,20 +99,20 @@ def load_layout(raw) -> tuple[int, int, list[dict]]:
         text = raw.strip().lstrip(_TIDY).strip()
         if not text:
             raise ValueError(
-                "没有版式数据：把「稿台 版式框」的「坐标JSON」输出接到 layout 上（这个框不该手填）"
+                "没有版式数据：把「CaiZidong视觉工场 版式框」的「坐标JSON」输出接到 layout 上（这个框不该手填）"
             )
         size = _SIZE_RE.match(text)
         if size:
             raise ValueError(
                 f"layout 收到的是「{_head(text)}」，看起来是画布尺寸，不是版式数据。\n"
-                "画布宽高要在「稿台 版式框」节点上设置，这个输入只接它的「坐标JSON」输出。"
+                "画布宽高要在「CaiZidong视觉工场 版式框」节点上设置，这个输入只接它的「坐标JSON」输出。"
             )
         try:
             data = _parse_any(text)
         except ValueError as exc:
             raise ValueError(
                 f"layout 解析不了：{exc}。收到开头是「{_head(text)}」。\n"
-                "这一路只接「稿台 版式框」的「坐标JSON」输出，别手填文字。"
+                "这一路只接「CaiZidong视觉工场 版式框」的「坐标JSON」输出，别手填文字。"
             ) from exc
     elif isinstance(raw, (bytes, bytearray)):
         return load_layout(raw.decode("utf-8", "ignore"))
@@ -120,7 +120,7 @@ def load_layout(raw) -> tuple[int, int, list[dict]]:
     if isinstance(data, list) and data and isinstance(data[0], (int, float)):
         raise ValueError(
             f"layout 收到的是一个数字列表 {_head(str(data))}，不是版式数据；"
-            "请接「稿台 版式框」的「坐标JSON」输出。"
+            "请接「CaiZidong视觉工场 版式框」的「坐标JSON」输出。"
         )
 
     declared_w = int(data.get("width") or 0) if isinstance(data, dict) else 0
@@ -130,7 +130,7 @@ def load_layout(raw) -> tuple[int, int, list[dict]]:
     if not raw_boxes:
         raise ValueError(
             f"layout 里没有框。收到的内容开头是「{_head(json.dumps(data, ensure_ascii=False))}」。"
-            "先在「稿台 版式框」里画框，再把它接到这里。"
+            "先在「CaiZidong视觉工场 版式框」里画框，再把它接到这里。"
         )
 
     # 画布尺寸没写全时，按框的最大边界推断（吃原生 editor_state 用得上）

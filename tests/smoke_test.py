@@ -202,7 +202,7 @@ def check_key_entries():
     )
 
     text = (
-        "# 稿台密钥配置\n"
+        "# CaiZidong视觉工场密钥配置\n"
         "\n"
         "[主网关]\n"
         "接口地址 = https://gw-a.example.com/v1\n"

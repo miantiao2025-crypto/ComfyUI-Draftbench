@@ -44,7 +44,7 @@ def _pascal_name(name: str) -> bytes:
     return out
 
 
-def write_psd(path: str, image: Image.Image, layer_name: str = "稿台") -> str:
+def write_psd(path: str, image: Image.Image, layer_name: str = "CaiZidong视觉工场") -> str:
     """写一个单图层、RGB+Alpha、未压缩的 PSD。"""
     width, height, red, green, blue, alpha = _planes(image)
 

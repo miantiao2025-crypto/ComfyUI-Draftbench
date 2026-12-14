@@ -48,7 +48,7 @@ def _load_layer_stack(raw) -> list[dict] | None:
 class DraftbenchExportNode:
     """透明背景图 → .psd / .ai。是输出节点，只接不保存也会被执行。"""
 
-    CATEGORY = "稿台"
+    CATEGORY = "CaiZidong视觉工场"
     FUNCTION = "export"
     OUTPUT_NODE = True
     NO_ADVANCED = True
@@ -56,7 +56,7 @@ class DraftbenchExportNode:
     RETURN_NAMES = ("导出路径",)
     DESCRIPTION = (
         "把图像（配合透明蒙版）保存为 Photoshop 的 .psd 和 Illustrator 的 .ai，两者都保留透明通道。"
-        "把「稿台 排版合成」的「分层数据」接进来，导出的就是真图层：底图一层、每个素材各一层。"
+        "把「CaiZidong视觉工场 排版合成」的「分层数据」接进来，导出的就是真图层：底图一层、每个素材各一层。"
         "执行完节点面板上会出现「下载 PSD」「下载 AI」按钮，点一下直接从浏览器存到本地。"
     )
 
@@ -88,7 +88,7 @@ class DraftbenchExportNode:
                 "layers": ("STRING", {
                     "default": "",
                     "multiline": True,
-                    "tooltip": "接「稿台 排版合成」的「分层数据」输出；接上才分图层，不接就是一张拍平图",
+                    "tooltip": "接「CaiZidong视觉工场 排版合成」的「分层数据」输出；接上才分图层，不接就是一张拍平图",
                 }),
             },
         }
@@ -103,7 +103,7 @@ class DraftbenchExportNode:
         layers="",
     ):
         if image is None:
-            raise ValueError("没有输入图像：请把「稿台 图像生成」的 image 接过来")
+            raise ValueError("没有输入图像：请把「CaiZidong视觉工场 图像生成」的 image 接过来")
 
         batch = image.unsqueeze(0) if image.ndim == 3 else image
         if not bool(save_psd) and not bool(save_ai):

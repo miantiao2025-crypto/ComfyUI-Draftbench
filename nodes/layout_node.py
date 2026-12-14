@@ -133,7 +133,7 @@ def _fit_batch(tensor: torch.Tensor, height: int, width: int, mode: str = "裁�
 class DraftbenchLayoutNode:
     """画布画框 → `<bbox>` 提示词 + 等大透明标记图。"""
 
-    CATEGORY = "稿台"
+    CATEGORY = "CaiZidong视觉工场"
     FUNCTION = "build"
     NO_ADVANCED = True  # 没有「高级参数」分组
     RETURN_TYPES = ("STRING", "IMAGE", "MASK", "STRING", "IMAGE", "IMAGE", "STRING")
@@ -350,4 +350,4 @@ class DraftbenchLayoutNode:
 
 
 NODE_CLASS_MAPPINGS = {"DraftbenchLayout": DraftbenchLayoutNode}
-NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchLayout": "稿台 版式框 (Draftbench)"}
+NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchLayout": "CaiZidong视觉工场 版式框"}

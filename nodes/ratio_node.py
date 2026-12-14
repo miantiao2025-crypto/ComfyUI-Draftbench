@@ -1,4 +1,4 @@
-"""稿台 画幅：一个宽高比 + 图像 / 视频各自的分辨率，统一喂给图像与视频节点。
+"""CaiZidong视觉工场 画幅：一个宽高比 + 图像 / 视频各自的分辨率，统一喂给图像与视频节点。
 
 图像的分辨率是连续倍率（1.0 = 1024px 基准，按面积等比），视频是离散档位（480p / 720p / 1080p / 4k，
 按短边换算）——两套口径没法合成一个参数，所以宽高比共用，分辨率分成两项。
@@ -23,7 +23,7 @@ VIDEO_RESOLUTIONS = ["480p", "720p", "1080p", "4k"]
 class DraftbenchRatioNode:
     """宽高比 + 两套分辨率 → 一路喂图像、一路喂视频，比例不会各说各话。"""
 
-    CATEGORY = "稿台"
+    CATEGORY = "CaiZidong视觉工场"
     FUNCTION = "build"
     NO_ADVANCED = True
     RETURN_TYPES = ("STRING", "FLOAT", "STRING", "STRING")

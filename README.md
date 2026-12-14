@@ -1,10 +1,10 @@
-# ComfyUI-Draftbench
+# ComfyUI-Draftbench · CaiZidong视觉工场
 
 **Go from a prompt to a deliverable design file, inside one workflow.**
 
-Ten nodes that chain it together: prompt → copy → image → video → layout boxes → layered PSD/AI export → long-image stitching → pixel-accurate compositing (logo / product / text with per-line style markers).
+Thirteen nodes that chain it together: prompt → copy → image → video → layout boxes → layered PSD/AI export → long-image stitching → pixel-accurate compositing (logo / product / text with per-line style markers).
 
-The name "稿台" is Chinese for *drafting table* — the surface where a design gets made.
+It has grown past a single drafting table: config, text / image / video generation, prompts, layout boxes, compositing, grid, long-image stitching, PSD/AI export and upload — so the pack is named **CaiZidong视觉工场** (CaiZidong Visual Workshop). The internal identifier stays `Draftbench` so existing workflows keep loading.
 
 ## Install
 
@@ -13,7 +13,7 @@ cd ComfyUI/custom_nodes
 git clone https://github.com/miantiao2025-crypto/ComfyUI-Draftbench
 ```
 
-Restart ComfyUI. Nodes appear under the **稿台 / Draftbench** category. No extra `pip install` needed — it only uses what the ComfyUI portable build already ships (requests, Pillow, numpy, av, torchaudio).
+Restart ComfyUI. Nodes appear under the **CaiZidong视觉工场** category. No extra `pip install` needed — it only uses what the ComfyUI portable build already ships (requests, Pillow, numpy, av, torchaudio).
 
 Requires ComfyUI 0.3.60+ (tested on 0.47.3 / torch 2.9 / cu130).
 
@@ -21,18 +21,18 @@ Requires ComfyUI 0.3.60+ (tested on 0.47.3 / torch 2.9 / cu130).
 
 | Node | What it does |
 | --- | --- |
-| 稿台 配置 / Config | base_url, key, timeout, retries, proxy — shared by every node |
-| 稿台 文本生成 / Text | `/chat/completions`, optional image + video input |
-| 稿台 图像生成 / Image | `/images/generations`, `/images/edits`, optional reference images and layout markup |
-| 稿台 视频生成 / Video | submit + poll + download, multi-image (incl. first/last frame), multi-video, multi-audio |
-| 稿台 提示词 / Prompt | reference connected media as `@图1` / `@视频1` in the prompt |
-| 稿台 预览 / Preview | cache text + image between runs |
-| 稿台 设计稿导出 / Export | `.psd` (layered) and `.ai` (PDF layers) with a browser download button |
-| 稿台 长图拼接 / Long image | slice an N-up image and stack it into a detail-page long image |
-| 稿台 版式框 / Layout box | draw boxes on canvas → `<bbox>` prompt + same-size transparent markup |
-| 稿台 排版合成 / Composite | paste logo / product / text into layout boxes, export layered design file |
-| 稿台 宫格拼图 / Grid | arrange many images into an N-cell grid, size fixed by the longest edge, transparent gaps |
-| 稿台 上传 / Upload | PUT image / video / audio to Tencent COS, returns public URLs for `video_urls` |
+| CaiZidong视觉工场 配置 / Config | base_url, key, timeout, retries, proxy — shared by every node |
+| CaiZidong视觉工场 文本生成 / Text | `/chat/completions`, optional image + video input |
+| CaiZidong视觉工场 图像生成 / Image | `/images/generations`, `/images/edits`, optional reference images and layout markup |
+| CaiZidong视觉工场 视频生成 / Video | submit + poll + download, multi-image (incl. first/last frame), multi-video, multi-audio |
+| CaiZidong视觉工场 提示词 / Prompt | reference connected media as `@图1` / `@视频1` in the prompt |
+| CaiZidong视觉工场 预览 / Preview | cache text + image between runs |
+| CaiZidong视觉工场 设计稿导出 / Export | `.psd` (layered) and `.ai` (PDF layers) with a browser download button |
+| CaiZidong视觉工场 长图拼接 / Long image | slice an N-up image and stack it into a detail-page long image |
+| CaiZidong视觉工场 版式框 / Layout box | draw boxes on canvas → `<bbox>` prompt + same-size transparent markup |
+| CaiZidong视觉工场 排版合成 / Composite | paste logo / product / text into layout boxes, export layered design file |
+| CaiZidong视觉工场 宫格拼图 / Grid | arrange many images into an N-cell grid, size fixed by the longest edge, transparent gaps |
+| CaiZidong视觉工场 上传 / Upload | PUT image / video / audio to Tencent COS, returns public URLs for `video_urls` |
 
 Fine-grained per-line styling is written inline in the copy text, e.g. `[#C43E30]`, `[黑体]`, `[字号=48px]`, `[居中]` — put the caret on a line and pick from the panel.
 
@@ -46,26 +46,26 @@ MIT.
 
 | 节点 | 作用 | 输入媒体 | 输出 |
 | --- | --- | --- | --- |
-| 稿台 配置 | 存 base_url / Key / 超时 / 重试 / 代理 | — | `API_CONFIG` |
-| 稿台 文本生成 | `/chat/completions` | 图像、视频（可选） | `STRING` |
-| 稿台 图像生成 | `/images/generations`、`/images/edits` | 参考图、版式标记图（可选） | `IMAGE`、`STRING`、`MASK` |
-| 稿台 视频生成 | 提交 + 轮询 + 下载 | 多图（含首尾帧）、多视频、多音频（可选） | `VIDEO`、`STRING` |
-| 稿台 提示词 | 提示词里用 `@图1` / `@视频1` 指代接入的素材 | 文本、图像、视频、音频、首帧、尾帧（可选） | `STRING`、`IMAGE`、`STRING`、`STRING`、`IMAGE`、`IMAGE` |
-| 稿台 预览 | 暂存文本 / 图像，可保持上次内容 | 文本、图像（可选） | `STRING`、`IMAGE`、`STRING` |
-| 稿台 设计稿导出 | 存 `.psd`（支持分层）/ `.ai`（PDF 图层），带下载按钮 | 图像、透明蒙版、分层数据（可选） | `STRING` |
-| 稿台 长图拼接 | 多连图沿竖缝切开、纵向拼成详情页长图 | 图像 | `IMAGE`、`STRING` |
-| 稿台 版式框 | 画布画框 → `<bbox>` 提示词 / 等大透明标记图 | 底图、原生 bboxes、素材图（可选） | `STRING`、`IMAGE`、`MASK`、`STRING`、`IMAGE`、`IMAGE` |
-| 稿台 排版合成 | 把 logo / 产品图按版式坐标贴到底图上、把文案排进文字框，可导出分层设计稿 | 底图、版式 JSON、多路素材与透明蒙版、文案 | `IMAGE`、`STRING`、`STRING` |
-| 稿台 宫格拼图 | 多张图自动排成 N 宫格，只按最长边定分辨率，留白与间距保持透明 | 多路图像、多路透明蒙版（可选） | `IMAGE`、`STRING` |
-| 稿台 上传 | 把图 / 视频 / 音频传到腾讯云 COS，输出公网 URL | 图像、视频、音频、本地视频路径（可选） | `STRING`、`STRING` |
+| CaiZidong视觉工场 配置 | 存 base_url / Key / 超时 / 重试 / 代理 | — | `API_CONFIG` |
+| CaiZidong视觉工场 文本生成 | `/chat/completions` | 图像、视频（可选） | `STRING` |
+| CaiZidong视觉工场 图像生成 | `/images/generations`、`/images/edits` | 参考图、版式标记图（可选） | `IMAGE`、`STRING`、`MASK` |
+| CaiZidong视觉工场 视频生成 | 提交 + 轮询 + 下载 | 多图（含首尾帧）、多视频、多音频（可选） | `VIDEO`、`STRING` |
+| CaiZidong视觉工场 提示词 | 提示词里用 `@图1` / `@视频1` 指代接入的素材 | 文本、图像、视频、音频、首帧、尾帧（可选） | `STRING`、`IMAGE`、`STRING`、`STRING`、`IMAGE`、`IMAGE` |
+| CaiZidong视觉工场 预览 | 暂存文本 / 图像，可保持上次内容 | 文本、图像（可选） | `STRING`、`IMAGE`、`STRING` |
+| CaiZidong视觉工场 设计稿导出 | 存 `.psd`（支持分层）/ `.ai`（PDF 图层），带下载按钮 | 图像、透明蒙版、分层数据（可选） | `STRING` |
+| CaiZidong视觉工场 长图拼接 | 多连图沿竖缝切开、纵向拼成详情页长图 | 图像 | `IMAGE`、`STRING` |
+| CaiZidong视觉工场 版式框 | 画布画框 → `<bbox>` 提示词 / 等大透明标记图 | 底图、原生 bboxes、素材图（可选） | `STRING`、`IMAGE`、`MASK`、`STRING`、`IMAGE`、`IMAGE` |
+| CaiZidong视觉工场 排版合成 | 把 logo / 产品图按版式坐标贴到底图上、把文案排进文字框，可导出分层设计稿 | 底图、版式 JSON、多路素材与透明蒙版、文案 | `IMAGE`、`STRING`、`STRING` |
+| CaiZidong视觉工场 宫格拼图 | 多张图自动排成 N 宫格，只按最长边定分辨率，留白与间距保持透明 | 多路图像、多路透明蒙版（可选） | `IMAGE`、`STRING` |
+| CaiZidong视觉工场 上传 | 把图 / 视频 / 音频传到腾讯云 COS，输出公网 URL | 图像、视频、音频、本地视频路径（可选） | `STRING`、`STRING` |
 
 当前版本 **2.11.0**。已在 ComfyUI 0.47.3（torch 2.9 / cu130）实测导入与全链路联调通过。
 
-把整个 `ComfyUI-Draftbench` 目录放进 `ComfyUI/custom_nodes/`，重启 ComfyUI。节点出现在右键菜单的 **稿台** 分类下。
+把整个 `ComfyUI-Draftbench` 目录放进 `ComfyUI/custom_nodes/`，重启 ComfyUI。节点出现在右键菜单的 **CaiZidong视觉工场** 分类下。
 
 依赖都在 ComfyUI 便携版里自带了（requests、Pillow、numpy、av、torchaudio），`requirements.txt` 只是备查，一般不装也能用。
 
-## 节点 1：稿台 配置
+## 节点 1：CaiZidong视觉工场 配置
 
 | 参数 | 说明 |
 | --- | --- |
@@ -135,13 +135,13 @@ api_key = sk-yyyyyyyy
 
 选中某个 Key名称 后：**接口地址以条目里的为准**（前端会自动把它同步进「接口地址」控件，看得见），密钥则优先用节点里填的，没填才用条目里的。想用自定义地址配某个密钥，就把 Key名称 留成「（不按名称）」，直接填地址和密钥。
 
-改完密钥文件不用重开 ComfyUI：在节点上右键「刷新 Key 名称列表（稿台）」即可，改「密钥文件」路径时也会自动同步。
+改完密钥文件不用重开 ComfyUI：在节点上右键「刷新 Key 名称列表（CaiZidong视觉工场）」即可，改「密钥文件」路径时也会自动同步。
 
 > 换了自定义路径的密钥文件时，记得也把节点里的「密钥文件」填上，再从下拉里选名字——下拉候选和这个路径是联动的。
 
 > 注意：密钥文件和节点控件里的明文都会随工作流一起被分享出去。要发布工作流时请把 `api_key` 留空、改用文件或环境变量。
 
-## 节点 2：稿台 文本生成
+## 节点 2：CaiZidong视觉工场 文本生成
 
 必填 `api_config`、`prompt`、`model`（中转站里看到的模型名，原样填，不做白名单校验）。
 
@@ -157,7 +157,7 @@ api_key = sk-yyyyyyyy
 
 输出字符串，同时把文本回填到节点上直接可见。
 
-## 节点 3：稿台 图像生成
+## 节点 3：CaiZidong视觉工场 图像生成
 
 有 `image` 连接时自动改走 `/images/edits`（`multipart/form-data` 上传 PNG），否则走 `/images/generations`（JSON）。两条路都能用 `endpoint` 手动指定路径。
 
@@ -180,7 +180,7 @@ api_key = sk-yyyyyyyy
 
 `自定义宽`、`自定义高` 在图像节点最底部（`advanced` 之后）。**宽高比优先**（v1.5.12 起）：只有宽高比选「自定义」时才读这两个框（两个都填才生效，只填一个会报错并说明缺哪个）；选了 1:1 / 3:4 这类预设比例时它们一律不生效，面板上也会自动收起，日志里会提示「自定义宽高不生效」。v1.5.7 起旧的「自定义尺寸」控件已删除，旧工作流加载时会自动把它拆到这两个框里。
 
-**跟随版式框**（v2.11.0）：面板最下面的 `宽高比·版式框` 是一个纯接入点（`STRING`，不占控件位）。把「稿台 版式框」的 `宽高比` 输出接到这儿，出图比例就以版式框为准，面板上的「宽高比」下拉会自动收起、不再参与；分辨率还是用本节点的。这样版式框里画的框和最后出的图一定是同一个比例，不会出现「板式框 9:16、出图 1:1」的错位。
+**跟随版式框**（v2.11.0）：面板最下面的 `宽高比·版式框` 是一个纯接入点（`STRING`，不占控件位）。把「CaiZidong视觉工场 版式框」的 `宽高比` 输出接到这儿，出图比例就以版式框为准，面板上的「宽高比」下拉会自动收起、不再参与；分辨率还是用本节点的。这样版式框里画的框和最后出的图一定是同一个比例，不会出现「板式框 9:16、出图 1:1」的错位。
 
 **关于尺寸**（v1.5.11 修正）：中转站基本按你填的值出图，实测 `768x1024` 也能返回 `768x1024`，所以节点不做任何收缩，填什么发什么。只有直连 OpenAI 官方接口时才必须用 `1024x1024` / `1024x1536` / `1536x1024`（`dall-e-3` 是 `1792x1024` / `1024x1792`）。
 
@@ -188,11 +188,11 @@ api_key = sk-yyyyyyyy
 
 `quality`、`n`（1–4）、`seed`、`response_format`（`auto` 时不发送，交给服务端默认）。
 
-**透明背景（v1.5.13）**：底部的「透明背景」开关打开后，节点会额外发 `background: "transparent"` 和 `output_format: "png"`——这是 gpt-image 系列的做法，只对支持透明底的模型有效。图片返回后透明通道会被抽成第三路输出 `mask`（`MASK`），接给「稿台 设计稿导出 PSD/AI」就能存成带透明的 `.psd` / `.ai`。模型不支持时不会报错，只是拿不到 alpha，日志会写「这次没拿到透明通道」。
+**透明背景（v1.5.13）**：底部的「透明背景」开关打开后，节点会额外发 `background: "transparent"` 和 `output_format: "png"`——这是 gpt-image 系列的做法，只对支持透明底的模型有效。图片返回后透明通道会被抽成第三路输出 `mask`（`MASK`），接给「CaiZidong视觉工场 设计稿导出 PSD/AI」就能存成带透明的 `.psd` / `.ai`。模型不支持时不会报错，只是拿不到 alpha，日志会写「这次没拿到透明通道」。
 
 **输出**：`image`（`IMAGE`）/ `info`（`STRING`，返回的 URL 或张数说明）/ `mask`（`MASK`，透明蒙版；没透明时全 1）。
 
-**指定版式（v1.6.0）**：底部多了个 `markup` 输入，接「稿台 版式框」的 `markup` 输出。接上后节点把这张等大透明 PNG 以 base64 data URI 放进 JSON 的 `markup` 字段（非透明处 = 可编辑区域），并强制走 JSON 而不是 multipart。网关若回 400 参数不支持，会自动摘掉 markup 重试一次并在日志里写明——图照出，只是不按框走。
+**指定版式（v1.6.0）**：底部多了个 `markup` 输入，接「CaiZidong视觉工场 版式框」的 `markup` 输出。接上后节点把这张等大透明 PNG 以 base64 data URI 放进 JSON 的 `markup` 字段（非透明处 = 可编辑区域），并强制走 JSON 而不是 multipart。网关若回 400 参数不支持，会自动摘掉 markup 重试一次并在日志里写明——图照出，只是不按框走。
 
 **两个尺寸上的坑**：OpenAI 官方 `gpt-image-1` 只认 `1024x1024` / `1024x1536` / `1536x1024` 三档，填其他尺寸会 400，官方接口请保持 1:1 或 3:4 @1K；走中转站就没这个限制。另外分辨率上限 8K，超过 4096 的边长部分模型会拒收，请求前控制台会打日志。
 
@@ -200,7 +200,7 @@ api_key = sk-yyyyyyyy
 
 **`negative_prompt` 注意**：OpenAI 官方接口不支持该字段，会 400；国产网关大多支持。留空则不发送。
 
-## 节点 4：稿台 视频生成
+## 节点 4：CaiZidong视觉工场 视频生成
 
 `api_style` 决定交互协议，按你的网关文档选：
 
@@ -237,7 +237,7 @@ api_key = sk-yyyyyyyy
 | `总是上传` | 不看模型，本地视频 / 音频一律传成 URL 再提交 |
 | `不上传` | 保持老行为，需要自己填「视频URL」「音频URL」 |
 
-上传键名是**内容哈希**（`draftbench/ref/<sha1 前 20 位>.mp4`），传之前先 HEAD 一下：对象已在就直接复用地址，所以**同一段视频复跑不会重复上传、地址也不会漂**。密钥读 `~/.draftbench/cos.json`（和「稿台 上传」节点共用）。传失败不会中断任务，日志里会写明原因，然后按老路径继续（方舟系仍会给出那条二选一的提示）。日志形如 `视频1 已上传（12.34 MB）→ https://…`。
+上传键名是**内容哈希**（`draftbench/ref/<sha1 前 20 位>.mp4`），传之前先 HEAD 一下：对象已在就直接复用地址，所以**同一段视频复跑不会重复上传、地址也不会漂**。密钥读 `~/.draftbench/cos.json`（和「CaiZidong视觉工场 上传」节点共用）。传失败不会中断任务，日志里会写明原因，然后按老路径继续（方舟系仍会给出那条二选一的提示）。日志形如 `视频1 已上传（12.34 MB）→ https://…`。
 
 **素材角色按模型后缀自动对齐（v1.3.6）**
 
@@ -278,13 +278,13 @@ api_key = sk-yyyyyyyy
 
 **视频编辑类任务要填 `duration = -1`（v2.8.2）**：Seedance 会根据提示词判断任务类型，提示词像「把参考视频改成…」时会被判成**视频编辑**，这类任务的时长必须跟随原视频、比例也跟随原视频，传具体时长会直接失败（`parameter duration is not valid … must be -1`）。现在：① `时长` 下限放到 **-1**，填 -1 就是「跟随参考视频」，且此时不再发 `seconds`；② 如果你照旧填了 10 秒而被上游判成视频编辑，节点会**自动改成 `duration = -1` 重提一次**，日志里会写 `上游把任务识别成视频编辑：…改成 duration=-1 重试一次`（失败任务不扣费，重提不浪费额度）。
 
-**提示词必填**：`prompt` 为空会直接报错。可以打字，也可以右键「提示词」框选「将控件转为输入」（Convert widget to input）变成接点，再把「稿台 提示词」的 `prompt` 接进来。
+**提示词必填**：`prompt` 为空会直接报错。可以打字，也可以右键「提示词」框选「将控件转为输入」（Convert widget to input）变成接点，再把「CaiZidong视觉工场 提示词」的 `prompt` 接进来。
 
 `payload_mode` 三档：`完整参数`（默认，发 `size` 像素尺寸）、`方舟 Seedance`（改发 `ratio` + `resolution` + `duration` + `generate_audio`，不发 `fps` / `seed` / 像素尺寸）、`仅 model+prompt`（最小请求体，专治网关报未知参数错误）。网关若嫌字段多，节点还会自动去掉生成参数重试一次。
 
 结果存到 `ComfyUI/output/<filename_prefix>.mp4`，同时输出原生 `VIDEO`（可直接接 Save Video）和文件绝对路径。轮询期间点取消会立刻中断。
 
-## 节点 5：稿台 提示词
+## 节点 5：CaiZidong视觉工场 提示词
 
 给多素材工作流用的提示词入口。接进来的图 / 视频 / 音频 / 文本会自动编号，提示词里直接写 `@图1`、`@视频1` 就能指代，不用自己数接点。
 
@@ -329,7 +329,7 @@ api_key = sk-yyyyyyyy
 
 图像不受影响，base64 data URI 照旧可用。
 
-## 节点 6：稿台 预览
+## 节点 6：CaiZidong视觉工场 预览
 
 把生成出来的文本 / 图像**暂存**一下再往外出。上游断开、被 mute（bypass）或者这次压根没跑，节点照样输出上一次收到的内容，下游不用跟着重接。
 
@@ -358,7 +358,7 @@ api_key = sk-yyyyyyyy
 
 **已知边界**：缓存跟着节点 id 走，同一工作流里两个预览节点互不干扰；只缓存文本和图像，`VIDEO` / `AUDIO` 暂不支持。
 
-## 节点 7：稿台 设计稿导出 PSD/AI
+## 节点 7：CaiZidong视觉工场 设计稿导出 PSD/AI
 
 把带透明通道的图直接存成设计软件能打开的 `.psd` 和 `.ai`，全部落在 `ComfyUI/output/` 下。
 
@@ -366,9 +366,9 @@ api_key = sk-yyyyyyyy
 
 | 输入 | 说明 |
 | --- | --- |
-| `image` | 必填，一般接「稿台 排版合成」的 `composite`（或图像节点的 `image`） |
+| `image` | 必填，一般接「CaiZidong视觉工场 排版合成」的 `composite`（或图像节点的 `image`） |
 | `mask` | 可选，接图像节点的 `mask`（透明蒙版）。不接则整张不透明 |
-| `layers` | 可选，接「稿台 排版合成」的 `layers`（分层数据）。接上导出的是**真图层**，不接就是一张拍平图（v1.10.0） |
+| `layers` | 可选，接「CaiZidong视觉工场 排版合成」的 `layers`（分层数据）。接上导出的是**真图层**，不接就是一张拍平图（v1.10.0） |
 | `save_psd` / `save_ai` | 两个开关，默认都开；`filename_prefix` 支持子目录，例如 `draftbench/design` |
 
 **两种格式怎么写的（都不依赖第三方库）**
@@ -386,7 +386,7 @@ api_key = sk-yyyyyyyy
 
 **注意**：`.psd` 用的是未压缩数据，1024×1024 大约 8MB（图层 4 通道 + 合并 4 通道），属于正常体积。分图层时素材层只占自己那块矩形，所以不会按层数成倍膨胀。
 
-## 节点 8：稿台 长图拼接
+## 节点 8：CaiZidong视觉工场 长图拼接
 
 把「一张图里画出来的 N 连图」（电商详情页常见：模型一次横着画 4 格）沿竖缝切开，再纵向拼成一张长图。纯本地处理，不调接口、不花额度。
 
@@ -407,7 +407,7 @@ api_key = sk-yyyyyyyy
 
 **分辨率提醒**：切分不创造像素。源图 845×600 的 4 连图，每格只有约 200×600，拼出来就是 200×2400 的长图；要正经做详情页，先把 4 连图生成到 2048×1536 以上，单格才有 500×1500 可用。
 
-## 节点 9：稿台 版式框
+## 节点 9：CaiZidong视觉工场 版式框
 
 给 API 模型指定「东西放在画面哪儿」。画布用的是 ComfyUI 自带的那套（和 `Create Bounding Boxes` 同一个编辑器：画框、obj/text、正文、描述、调色板、最大化窗口），但输出换成我们网关能吃的格式——原生节点吐的 Ideogram elements 和像素 bboxes，OpenAI 兼容接口一个都不认。
 
@@ -447,7 +447,7 @@ api_key = sk-yyyyyyyy
 1. gpt-image 的 `markup` 走 JSON 里的 base64 data URI 发送（这个网关的 multipart 必 400）。如果它报 400 参数不支持，节点会自动摘掉 markup 重试一次并在日志里说明——图还能出，只是不按框走。
 2. Seedream 的 `<bbox>` 坐标口径官方两处文档不一致（0~999 归一化 vs 绝对像素），所以留了「坐标口径」开关。如果模型框得偏，先换另一个口径再试。
 
-## 节点 10：稿台 排版合成
+## 节点 10：CaiZidong视觉工场 排版合成
 
 把 logo / 图标 / 产品图按版式框的坐标**真贴**到底图上。分工是「框负责留位，素材负责保真」——任何 API 生图模型都还原不准一个具体商标，边角会被它重画一遍，所以品牌资产一律用原文件像素级合成，不交给模型。
 
@@ -455,8 +455,8 @@ api_key = sk-yyyyyyyy
 
 | 输入 | 说明 |
 | --- | --- |
-| `底图`（`base`） | 通常接「稿台 图像生成」的 image |
-| `版式坐标`（`layout`） | 接「稿台 版式框」的 `layout` 输出（那个 JSON） |
+| `底图`（`base`） | 通常接「CaiZidong视觉工场 图像生成」的 image |
+| `版式坐标`（`layout`） | 接「CaiZidong视觉工场 版式框」的 `layout` 输出（那个 JSON） |
 | `素材图`（`image`） | logo / 图标 / 产品图，接第二个自动长出下一个；按顺序对应框 |
 | `填充方式` | `铺满框（裁剪）` / `完整装进框（留白）` |
 | `对齐` | 九宫格；铺满时决定裁哪一边，留白时决定贴在哪 |
@@ -467,7 +467,7 @@ api_key = sk-yyyyyyyy
 | `透明蒙版`（`alpha_mask`，v1.8.0） | 接「加载图像」的 **mask** 输出，恢复素材的透明通道；接上后自动长出第 2、3 个，按序号对应 `image` / `image_2`…（v1.9.2） |
 | `去背景`（`key_bg`，v1.8.0） | `不处理` / `自动（按四角）` / `纯白` / `纯黑`，没蒙版时用它救白底 logo |
 | `去背景容差`（`key_tolerance`，v1.8.0） | 0~80，默认 12；越大抠得越狠 |
-| `文案`（`text`，v1.11.0） | 一行一条，依次排进版式里的**文字框**（`type=text`）；条内不用手动换行，长了自己按框宽折行。也可以接「稿台 文本生成」的 `text` 覆盖 |
+| `文案`（`text`，v1.11.0） | 一行一条，依次排进版式里的**文字框**（`type=text`）；条内不用手动换行，长了自己按框宽折行。也可以接「CaiZidong视觉工场 文本生成」的 `text` 覆盖 |
 | `字体` / `字体文件`（v1.11.0） | 下拉只列本机真有的字体（微软雅黑 / 黑体 / 宋体 / 思源黑体…），找不到就报错、不静默出方块；`字体文件` 可直接填 ttf/ttc 绝对路径 |
 | `字号`（v1.11.0，v1.12.0 改算法） | 0 = **按面积自适应**：求「把这段文字塞满这个框」的最大字号；正数 = 固定像素字号 |
 | `行距`（v1.11.0） | 倍数，默认 1.2 |
@@ -476,7 +476,7 @@ api_key = sk-yyyyyyyy
 | `自动缩字号`（v1.11.0） | 开：放不下自动缩；关：严格用你填的字号（超出框的被裁掉） |
 | `字号比例(%)`（`size_ratio`，v1.12.0） | 字号填 0 时的收放系数：100 = 顶满框，80 = 留点呼吸空间 |
 
-**输出**：`composite`（合成图，可继续接长图拼接 / 导出）+ `info`（底图尺寸、画布是否折算、贴了哪些框、哪些框跳过）+ `layers`（分层数据，v1.10.0；接到「稿台 设计稿导出」的 `layers` 就得到底图与素材分开的真图层 PSD / AI）。
+**输出**：`composite`（合成图，可继续接长图拼接 / 导出）+ `info`（底图尺寸、画布是否折算、贴了哪些框、哪些框跳过）+ `layers`（分层数据，v1.10.0；接到「CaiZidong视觉工场 设计稿导出」的 `layers` 就得到底图与素材分开的真图层 PSD / AI）。
 
 **文案图层（v1.11.0）**：`文案` 一行一条，第 N 条排进第 N 个文字框，各自渲染成透明底图块——既压到合成图上，也单独占一层进 `layers`。Photoshop 里看到的是「底图 / 素材 1 / 文案 1 · 春日限定… / 文案 2 …」，关掉文案层字就消失。底图那层存的是**没贴过任何东西的原图**（v1.11.0 起素材也不再烤进底图，否则关图层图还在）。文案比文字框多时多出的不排、日志点名；框比文案多时多余的框留空；一个文字框都没画会直接提示。用的是**位图文字层**，不是 Photoshop 的可编辑文字层——打开就是原样，绝不跑版，代价是不能在 PS 里改字。
 
@@ -523,13 +523,13 @@ logo 贴上去带一块白板，不是合成节点的问题，是 ComfyUI 原生
 
 素材超过 300 万像素会跳过「去背景」并提示改用蒙版（纯 Python 连通填充太慢）。
 
-**`版式坐标` 是数据输入，别手填**：这一路只接「稿台 版式框」的 `layout` 输出。往里打 `300,300` 这种数字会被认成「画布尺寸」并明确报错——画布宽高要在版式框节点上设。v1.7.1 起解析放宽了：前后夹着别的文字也能取到 JSON，直接喂原生画布数据（`editor_state` 数组）也行，画布尺寸按框的最大边界推断。
+**`版式坐标` 是数据输入，别手填**：这一路只接「CaiZidong视觉工场 版式框」的 `layout` 输出。往里打 `300,300` 这种数字会被认成「画布尺寸」并明确报错——画布宽高要在版式框节点上设。v1.7.1 起解析放宽了：前后夹着别的文字也能取到 JSON，直接喂原生画布数据（`editor_state` 数组）也行，画布尺寸按框的最大边界推断。
 
 **坐标怎么对上的**：`layout` 里的 `bbox_px` 是相对「版式画布」的像素。合成时按 `底图尺寸 / 画布尺寸` 的比例缩放，所以底图是 1360×768、画布是 1024×1024 也不会错位，日志里会写明是否做了折算。
 
 **文字框不用管**：只有 obj 框会贴，text 框（`type=text`）跳过——文字仍走后期叠字那套。素材比指定的框少就少贴，比框多会在 `info` 里说明多出来的没用到。
 
-## 节点 11：稿台 宫格拼图
+## 节点 11：CaiZidong视觉工场 宫格拼图
 
 多张图 → 一张宫格图，纯本地像素排版，不调接口也不改颜色。适合把详情页的几张主图拼成一张、把几版 logo 摆在一起对比、把生成的一批图做成九宫格预览。
 
@@ -545,7 +545,7 @@ logo 贴上去带一块白板，不是合成节点的问题，是 ComfyUI 原生
 
 **透明图怎么进来**：和排版合成一样，「加载图像」会把 PNG 的 alpha 丢掉、单独给一路 `mask`。把 `mask` 接到节点的「透明蒙版」，就按序号和图像配对（`mask` ↔ `image`、`mask_2` ↔ `image_2`…），接上一个会自动长出下一个；图像本身是 4 通道（比如从别的节点直接来的 RGBA）也照样认。
 
-## 节点 12：稿台 上传·媒体转URL
+## 节点 12：CaiZidong视觉工场 上传·媒体转地址
 
 把本地素材传到腾讯云 COS，输出公网 URL。只给「必须给公网地址」的场景用：ComfyUI 自己的 `/view?filename=...` 是 `127.0.0.1` 回环地址，外部服务拉不到，而方舟 / 即梦系的模型对本地视频、音频会在提交前直接报 `reference_video must be provided as a web url`。上传后把 `url` 输出填进视频节点的 `video_urls`（音频填 `audio_urls`，一行一个）即可。
 
@@ -594,13 +594,13 @@ logo 贴上去带一块白板，不是合成节点的问题，是 ComfyUI 原生
 **悬空引用**不会中断执行，但会在控制台点名，避免你以为指了第 5 张图、实际只有 3 张：
 
 ```
-[稿台] 提示词引用：@图1 @图2
-[稿台] 提示词里的引用没有对应素材：@图7（本次实际接入：图 2），已按原文保留
+[CaiZidong视觉工场] 提示词引用：@图1 @图2
+[CaiZidong视觉工场] 提示词里的引用没有对应素材：@图7（本次实际接入：图 2），已按原文保留
 ```
 
 ### 提示词节点的输出（v1.5.7）
 
-单独用「稿台 提示词」节点时，图像输出**按 @图 编号拆开透传**，不再只有一路合并 batch：
+单独用「CaiZidong视觉工场 提示词」节点时，图像输出**按 @图 编号拆开透传**，不再只有一路合并 batch：
 
 | 输出 | 内容 |
 | --- | --- |
@@ -622,8 +622,8 @@ logo 贴上去带一块白板，不是合成节点的问题，是 ComfyUI 原生
 记录按「模型名」和「网关 host」分别保存，换网关互不影响。想让它重新探测，删掉 `.state/compat.json` 即可（下次运行会重新建立）。控制台出现下面两行，说明记忆已生效：
 
 ```
-[稿台] 「gpt-6-sol」已记录为只收 model/messages，跳过采样参数
-[稿台] 该网关已记录为不收 multipart，直接走 JSON + base64
+[CaiZidong视觉工场] 「gpt-6-sol」已记录为只收 model/messages，跳过采样参数
+[CaiZidong视觉工场] 该网关已记录为不收 multipart，直接走 JSON + base64
 ```
 
 ## 适配非标准网关
@@ -651,7 +651,7 @@ logo 贴上去带一块白板，不是合成节点的问题，是 ComfyUI 原生
 | 任务失败：`reference_video must be provided as a web url` | 方舟系只收公网 URL，不收 base64。把视频/音频传到可访问地址，填进 `video_urls` / `audio_urls`。v1.4.1 起本地素材会被提交前拦下 |
 | 视频只有画面没声音 | 模型本身不出音轨，与节点无关 |
 
-控制台日志统一带 `[稿台]` 前缀，包含请求地址、模型、任务状态、用量和落盘路径。
+控制台日志统一带 `[CaiZidong视觉工场]` 前缀，包含请求地址、模型、任务状态、用量和落盘路径。
 
 ## 目录结构
 
@@ -733,30 +733,31 @@ ComfyUI 按**位置**序列化控件值，所以新参数一律追加在既有�
 - v1.2 → v1.3：视频节点的 `size` 从像素列表（`1280x720` 等）改成了分辨率档位（`480p` 等），`payload_mode` 新增「方舟 Seedance」。旧值会被前端自动重置为 `720p`，效果等同于原来的 1280×720。新增的 `aspect`、`generate_audio`、`media_layout` 追加在 `advanced` 之后，`first_frame` / `last_frame` 是新增接点（接点不参与序列化，不影响旧工作流）。
 - v1.3.4 → v1.3.5：只改了请求构造与落盘记忆，控件、接点、协议完全不变，旧工作流直接可用。新增 `.state/compat.json`（首次运行时自动生成，可随时删除）。
 - v1.3.5 → v1.3.6：视频节点的素材角色改为按模型后缀自动对齐（`-r2v` / `-i2v` / `-t2v`），控件与接点不变。
-- v1.3.6 → v1.4.0：新增节点 5「稿台 提示词（@ 素材）」，其余四个节点零改动，旧工作流不受影响。
+- v1.3.6 → v1.4.0：新增节点 5「CaiZidong视觉工场 提示词（@ 素材）」，其余四个节点零改动，旧工作流不受影响。
 - v1.4.0 → v1.4.1：视频节点末尾追加 `video_urls`、`audio_urls` 两个控件（追加在最后，旧工作流不错位），并加了「方舟系不允许 base64 视频/音频」的提交前拦截。
 - v1.4.1 → v1.5.0：`@` 引用下沉到文本 / 图像 / 视频三个节点的提示词框，新增 `draftbench/mentions.py` 与自绘引用条。控件与接点零改动，旧工作流照常加载（引用条不参与序列化）。
 - v1.5.0 → v1.5.1：引用条改成缩略图 + 编号角标，已引用的显示绿色边框。纯前端改动。
 - v1.5.1 → v1.5.2：提示词框里直接打 `@` 弹出素材面板（带缩略图、可键盘选择）；接点识别兼容中文名与对象式 link；未连上时在条内直接列出接点名与连接状态，便于排查。纯前端改动。
 - v1.5.2 → v1.5.3：点击缩略图写入提示词改为走 textarea + input 事件（只改 widget.value 不会同步到画布输入框）；增加画布坐标兜底命中，新版前端不转发 widget 点击时也能插进去。纯前端改动。
 - v1.5.3 → v1.5.4：缩略图条从画布自绘改成 **DOM 控件**（`addDOMWidget`）。前端 1.59 的 GraphView 渲染器不按自绘控件的 `computeSize` 排版，自绘版本会被压扁、点击也拿不到；DOM 版是真 `<img>` + 原生点击，缩放不受影响。纯前端改动。
-- v1.5.4 → v1.5.5：提示词节点补上 `first_frame` / `last_frame` 两个接点，与视频节点对齐；支持 `@首帧` / `@尾帧` 记号（无序号），并把首尾帧从同名输出口透传。节点显示名去掉「（@ 素材）」，改为「稿台 提示词」。
+- v1.5.4 → v1.5.5：提示词节点补上 `first_frame` / `last_frame` 两个接点，与视频节点对齐；支持 `@首帧` / `@尾帧` 记号（无序号），并把首尾帧从同名输出口透传。节点显示名去掉「（@ 素材）」，改为「CaiZidong视觉工场 提示词」。
 - v1.5.5 → v1.5.6：图像节点与视频节点的「自定义尺寸 / 自定义分辨率」由单个 `宽x高` 文本改成 **`自定义宽` + `自定义高`** 两个整数框（追加在节点末尾，避免打乱已保存的控件顺序）。两个都填才生效；旧值由前端自动迁移到新控件。提示词节点接点未变。
 - v1.5.6 → v1.5.7：旧的「自定义尺寸 / 自定义分辨率」控件从 Python 侧彻底删除（上一版只是前端收起，GraphView 渲染器并不吃 `computeSize` 那套隐藏技巧，实际还占着一行）。加载旧工作流时前端会把 `widgets_values` 里多出来的那一格摘掉、把里面的 `宽x高` 拆到新控件，避免控件整体错位。提示词节点新增 `图1`–`图4` 四个图像输出，与 `@图1`–`@图4` 一一对应。
-- v1.5.7 → v1.5.8：新增**节点 6「稿台 预览」**，把文本 / 图像缓存后原样输出，上游断开也能继续出上次的内容，带 `keep_last` 开关与 `clear_cache`。缓存落盘在 `.state/preview/`，重启不丢。节点数由 5 变 6，`DraftbenchPreview` 没有 `advanced` 分组（`order_test` 用 `NO_ADVANCED` 标记跳过）。
+- v1.5.7 → v1.5.8：新增**节点 6「CaiZidong视觉工场 预览」**，把文本 / 图像缓存后原样输出，上游断开也能继续出上次的内容，带 `keep_last` 开关与 `clear_cache`。缓存落盘在 `.state/preview/`，重启不丢。节点数由 5 变 6，`DraftbenchPreview` 没有 `advanced` 分组（`order_test` 用 `NO_ADVANCED` 标记跳过）。
 - v1.5.8 → v1.5.9：预览节点声明 `OUTPUT_NODE = True`——只接预览、不接保存的工作流不再报「提示无输出」，上游断开时它也一定会被执行。前端顺手修了 `seed` 的「生成后控制」值挤进 `widgets_values` 导致的整体错位（症状：接口路径里出现 `randomize`），并对路径类控件加了脏值兜底。
 - v1.5.9 → v1.5.10：针对图生图 400 `A request parameter was rejected as invalid or unsupported for this model` 加了兜底——网关报「参数不支持」时去掉 `quality` / `seed` / `negative_prompt` / `response_format` 精简重试一次，成功即把该模型记进 `.state/compat.json`。同版还加了 gpt-image 尺寸收窄与 `seed` 跳过，后经实测确认是误判，已在 v1.5.11 撤销。
 - v1.5.10 → v1.5.11：**400 的真正原因是多参考图的 JSON 字段形态**。原来多图时同时发 `image`（第一张）和 `images`（数组）两个字段，网关把它当未知参数直接 400；改成多图统一放进 `image` 数组（单图仍是字符串），实测两张参考图 + `quality=high` + `size=1024x1536` 返回 200。不认 `image` 数组的网关会自动退回 `image` + `images` 老形态。同时撤销尺寸收窄（中转站接受 `768x1024` 并按其出图）与 `seed` 跳过（实测不报错）。
 - v1.5.11 → v1.5.12：尺寸优先级改为**宽高比优先**。图像节点只有宽高比选「自定义」时才读 `自定义宽` / `自定义高`，视频节点同理（`aspect` 选「自定义」才读）；选了预设比例时这两个框在前端自动收起，后端忽略并打日志提示。`sizing.py` 新增 `ignored_custom()` 负责提示文案。
-- v1.5.12 → v1.5.13：新增**节点 7「稿台 设计稿导出 PSD/AI」**（输出节点），把带透明通道的图存成 `.psd`（单图层 RGB+Alpha，未压缩）和 `.ai`（PDF 兼容格式，内嵌位图 + SMask）。两种文件都是手写的，不装任何新依赖；`smoke_test.py` 会用 Pillow 回读 PSD 校验透明通道。图像节点新增「透明背景」开关：打开后额外发 `background=transparent` + `output_format=png`，并把返回图的 alpha 抽成第三路 `mask` 输出（`RETURN_TYPES` 由 2 路变 3 路），供导出节点合成 RGBA。节点数由 6 变 7。
+- v1.5.12 → v1.5.13：新增**节点 7「CaiZidong视觉工场 设计稿导出 PSD/AI」**（输出节点），把带透明通道的图存成 `.psd`（单图层 RGB+Alpha，未压缩）和 `.ai`（PDF 兼容格式，内嵌位图 + SMask）。两种文件都是手写的，不装任何新依赖；`smoke_test.py` 会用 Pillow 回读 PSD 校验透明通道。图像节点新增「透明背景」开关：打开后额外发 `background=transparent` + `output_format=png`，并把返回图的 alpha 抽成第三路 `mask` 输出（`RETURN_TYPES` 由 2 路变 3 路），供导出节点合成 RGBA。节点数由 6 变 7。
 - v1.5.13 → v1.5.14：导出节点补**浏览器下载**——面板上「下载 PSD」「下载 AI」两个按钮，走后端新加的 `/draftbench/download` 路由（固定 `attachment` 头，只允许读 `output` 目录，越界 404）。前端新增 `web/draftbench_export.js`（DOM 面板，缩放不被压扁）；`download.py` 里 `resolve_output_file()` 负责路径校验，`smoke_test.py` 加越界拦截用例，`mock_test.py` 断言 `ui.draftbench_files` 里两个格式都能被解析回真实文件。
-- v1.5.14 → v1.5.15：新增**节点 8「稿台 长图拼接」**——把一张 N 连图沿竖缝切开再纵向拼成长图，纯本地 PIL 处理。`longimage.py` 里 `plan_cuts()` 先找「整列近背景色」的竖缝（严格 99.5%，不够再放宽到 90%，解决顶部横贯标题条把缝切成 97% 白的情况），再按「离等分点最近、同距离优先窄缝」分配给 `columns-1` 个分界，识别不到就按等分兜底并在 `info` 里写明。`stack_panels()` 支持统一宽度（0=中位数）、格间距、反向顺序。节点数由 7 变 8，下载面板扩展到两个节点共用（`draftbench_export.js` 改成按节点类型配格式表）。
+- v1.5.14 → v1.5.15：新增**节点 8「CaiZidong视觉工场 长图拼接」**——把一张 N 连图沿竖缝切开再纵向拼成长图，纯本地 PIL 处理。`longimage.py` 里 `plan_cuts()` 先找「整列近背景色」的竖缝（严格 99.5%，不够再放宽到 90%，解决顶部横贯标题条把缝切成 97% 白的情况），再按「离等分点最近、同距离优先窄缝」分配给 `columns-1` 个分界，识别不到就按等分兜底并在 `info` 里写明。`stack_panels()` 支持统一宽度（0=中位数）、格间距、反向顺序。节点数由 7 变 8，下载面板扩展到两个节点共用（`draftbench_export.js` 改成按节点类型配格式表）。
 - v1.5.15 → v1.5.16：**预览面板改双路取数，解决「跑完还是显示『运行一次后在这里显示内容』」**。原来只靠执行事件里的 `onExecuted` 回调，一旦这条事件没送到（框架内部按 prompt 判过期、或页面刷新后面板重建），面板就永远停在默认提示。现在：① 节点执行后把面板数据（`text` / `draftbench_status` / `images`）落盘到 `.state/preview/<id>/ui.json`；② 新增只读路由 `GET /draftbench/preview_state?node_id=` 供前端回读；③ 前端除保留 `onExecuted`，再直接监听 `api` 的 `executed` 事件，并在节点创建时与每次 `execution_success` 后各回读一次，三条路都走同一个 `render()`，靠内部 signature 去重，重复渲染无副作用；④ 取文本 / 状态改成取列表**最后一项**（最新一次），避免 ui 数组被累积时显示到第一次的旧内容。刷新页面、重开工作流面板内容都还在。
 - v2.5.0 → v2.5.1：**修 RGBA 与 RGB 混接时的 cat 报错**。宫格拼图（v2.4.0 起输出 RGBA）接到提示词节点后，多路图像合并那一步会报 `Sizes of tensors must match except in dimension 0. Expected size 4 but got size 3`——原来只统一了宽高、没统一通道。`draftbench/media.py` 新增 `ensure_rgb()`（4 通道取前 3、1 通道复制成 3、其它补齐），提示词节点的图像与首尾帧、图像生成节点合并多路输入、版式框把底图排到素材前面，这三处都先过一遍再 cat。提示词节点的首尾帧输出也统一成 RGB 透传。`smoke_test.py` 增加「RGBA + RGB 混合输入」用例。
+- v2.17.0 → v2.18.0：**改名为 CaiZidong视觉工场**。分类、13 个节点标题、日志前缀、README 内的称呼统一换成新名字，节点标题也顺手去掉了原来那个英文后缀。**节点类型名（`DraftbenchImage` 这些）和包目录名没动**——工作流里存的是类型名，改了旧工作流会认不出来，所以保留作为内部标识；也就是说画布上看到的、菜单里看到的、日志里打印的都是 CaiZidong视觉工场，只有导出的 API JSON 里还是 `Draftbench*`。
 - v2.16.0 → v2.17.0：**模型候选清单可以自己维护了，跑成功的模型也会自动进下拉**。清单挪到 `~/.draftbench/models.json`（第一次用到时自动生成一份带说明的模板），键是 `text` / `image` / `video`（也认中文 `文本` / `图像` / `视频`），某一类写了自己的数组就只认它，没写的类别沿用内置默认；`DRAFTBENCH_MODELS_FILE` 可以把清单指到别的路径。下拉顺序变成「（不指定）→ 用过的 → 自己清单里的 → 自定义…」，用过的存在同目录 `models_used.json`，每类最多留 12 个、最近的排最前——文本、图像、视频三个节点跑通一次就各自记一条，下次不用再手打。清单读取按文件修改时间做缓存，改完 json 新建节点即生效。`smoke_test.py` 增加「清单可改 / 记忆去重」断言。
 - v2.15.0 → v2.16.0：**配置节点可以直接选模型了，三类各一个下拉**。新增「文本模型 / 图像模型 / 视频模型」，候选里放了常用的几个（`gpt-6-sol`、`gpt-image-2.6-flare`、`doubao-seedance-2-5-flash-261115-r2v` 等），清单里没有就选「自定义…」，旁边会露出一个手填框（不选自定义时自动收起）。生效顺序是**生成节点 > 配置节点 > 内置默认**：生成节点上的「模型名」填了就一直用它，配置节点同类选择只打一行日志说明被忽略；生成节点留空则取配置节点上选的那个；两边都空才回落到原来的内置默认（`gpt-4o-mini` / `gpt-image-1` / `sora-2`），所以旧工作流行为不变。**注意生成节点「模型名」的默认值已从具体模型名改成空**——新节点默认跟随配置节点，旧工作流里已保存的模型名原样保留。网关的 `/models` 只返回它自己的代理模型名（实测 3 个），拿不到真实清单，所以候选是内置常用表 + 自定义兜底。
 - v2.14.0 → v2.15.0：**工作流里的输入输出名字全部中文，不再中英混排**。输出接点由 `RETURN_NAMES` 直接给中文（`image`→「图像」、`markup`→「标记图」、`layout`→「版式坐标」、`url`→「公网地址」、`paths`→「导出路径」…），输入控件的显示名补齐了原来漏掉的 `api_config`（接口配置）、`image`（参考图 / 图像 / 素材图）、`background`（底图）、`bboxes`（画框数据）、首帧尾帧等；顺带把 `Key名称`、`视频URL`、`续跑任务ID`、`SecretId`、`top_p` 这类半英半中的名字换成纯中文（密钥名称 / 视频地址 / 续跑任务编号 / 密钥编号 / 核采样）。**只改显示名，`INPUT_TYPES` 的键名与控件顺序一律没动**，旧工作流连线与参数值不受影响。同时去掉前端那张 `OUTPUT_LABELS` 补丁表——名字只有一个来源，不会再出现前后端各说各话。`smoke_test.py` 新增「命名统一」检查：13 个节点的输出名和所有可见控件名都不许夹英文（括号里的单位、`PSD`/`AI` 这类格式名例外）。
-- v2.13.1 → v2.14.0：**新增「稿台 画幅」节点，图像和视频的宽高比由一个地方统一控制**。图像的分辨率是连续倍率（1.0 = 1024px 基准，按面积等比），视频是离散档位（480p / 720p / 1080p / 4k，按短边换算）——两套口径根本没法合成一个参数，所以宽高比共用、分辨率分成两项：节点上「宽高比」选一次，「图像分辨率」和「视频清晰度」各选一档，第四路输出「尺寸预览」直接写出两边会出多大（例如 `宽高比 9:16 · 图像 768x1360 · 视频 720x1280`），一眼就能核对。下游加了接入点：图像节点接「宽高比 + 分辨率」（`layout_ratio` / `resolution_in`），视频节点接「宽高比 + 清晰度」（`aspect_in` / `size_in`），接上后各自原生下拉自动收起。版式框原有的「宽高比」输出也能直接接进同一套接入点，两者可以任选。
+- v2.13.1 → v2.14.0：**新增「CaiZidong视觉工场 画幅」节点，图像和视频的宽高比由一个地方统一控制**。图像的分辨率是连续倍率（1.0 = 1024px 基准，按面积等比），视频是离散档位（480p / 720p / 1080p / 4k，按短边换算）——两套口径根本没法合成一个参数，所以宽高比共用、分辨率分成两项：节点上「宽高比」选一次，「图像分辨率」和「视频清晰度」各选一档，第四路输出「尺寸预览」直接写出两边会出多大（例如 `宽高比 9:16 · 图像 768x1360 · 视频 720x1280`），一眼就能核对。下游加了接入点：图像节点接「宽高比 + 分辨率」（`layout_ratio` / `resolution_in`），视频节点接「宽高比 + 清晰度」（`aspect_in` / `size_in`），接上后各自原生下拉自动收起。版式框原有的「宽高比」输出也能直接接进同一套接入点，两者可以任选。
 - v2.13.0 → v2.13.1：**改「图片适配」当场生效，不用再动一下画布比例**。官方编辑器只在「画布尺寸变了」或指针挪动时才重画，光改下拉它压根不知道；上一版只是往画布上补发了一个指针事件，实测不够。现在改成让它自己抖一下——把编辑器外层宽度临时收 2px、60 毫秒后还原，它的尺寸观察器被触发就会按新适配重画一遍。真机实测：改下拉后 0.5 秒内画布就重画了（尺寸观察器记录到 374 → 372 → 374）。
 - v2.12.0 → v2.13.0：**版式框画布里的底图也跟着「图片适配」走了**。上一版只管后端出图，画布上那张底图还是照旧被拉变形——因为画布是官方「边界框」编辑器画的，它固定用 `drawImage(图, 0, 0, 宽, 高)` 铺满，压根没有适配的概念。现在在 2D 画布的 `drawImage` 上挂了一层：只有被认成版式框编辑器的那块画布才改画法，其它画布一律原样透传。选「裁剪」就居中裁切填满，选「留白」就等比缩进画布、四周填黑，选「拉伸」保持官方原样。改完下拉会自己催一帧重画，不用刷新。
 - v2.11.2 → v2.12.0：**版式框多了一个「图片适配」下拉，管底图和素材怎么摆进画布**。之前底图是等比放大填满后居中裁切（不拉伸），但素材是一条纯缩放路径，比例不对就会被压扁；而且只认这一种摆法。现在三档随手选：**裁剪**（等比填满后居中裁切，不留白也不变形，默认）、**拉伸**（整张图都留着，直接压到画布，会变形）、**留白**（等比缩到画布内居中，空出来的地方填黑）。底图和素材走同一套规则，执行日志会写明这张图按哪种方式摆的。
@@ -766,12 +767,12 @@ ComfyUI 按**位置**序列化控件值，所以新参数一律追加在既有�
 - v2.10.0 → v2.10.1：**版式框改用宽高比定画布，并撤销 v2.10.0 的像素传参**。v2.10.0 让图像节点按「版式宽 / 版式高」的整数像素出图，结果底图画布怎么变、出图就怎么变，比例反而失控，本版整段回退（图像节点的 `frame_width` / `frame_height` 输入、版式框的 `width` / `height` 两路 INT 输出、比例不一致告警全部删除）。改为：版式框新增「画布比例」+「画布分辨率(K)」，换算规则与图像节点完全一致（1K = 1024 基准、按面积等比、边长取 16 的倍数），所以同一比例同一档位下标记图尺寸和出图尺寸是同一个数；接底图时底图不再改变画布，而是按「填满 + 居中裁切」自适应画布比例（`_cover_fit()`，日志写原图尺寸与裁切结果）；新增第 7 路输出 `ratio`（如 `9:16`），接到图像节点「宽高比」上两边就不会各说各话。老工作流的 `画布宽 / 画布高` 保留在 schema 里但前端自动按比例回写像素值并隐藏（原生画布编辑器靠它们撑开），所以旧图不会错位。`smoke_test` 改为断言 9:16 画布 768x1360、底图裁切与素材透传尺寸。
 - v2.9.1 → v2.10.0：**版式框与出图尺寸对齐（已在 v2.10.1 撤销）**。版式框追加 `width` / `height` 两路 INT 输出，图像节点追加「版式宽 / 版式高」输入，两个都接上就按该像素直接出图，宽高比与分辨率不再参与换算。实际用起来的问题：底图尺寸直接变成出图尺寸，比例不受控（800x1195 的底图就出 800x1192），因此 v2.10.1 换成了宽高比方案。
 - v2.9.0 → v2.9.1：**修「`doubao-seedream` 文生图必报 400 Invalid image parameters for the selected model」**，并让图像节点支持异步任务型模型。根因有两个：① 方舟 Seedream 不认 `quality`（`low/medium/high/standard/hd` 任意值都会 400），而原来的参数错误识别只认 `unsupported parameter` 这类英文句式，匹配不到 `Invalid image parameters`，于是直接抛错、连精简重试都没走；② 该模型在统一网关上是**异步任务**：提交只回 `{id, status:"pending", poll_url:"/unified/v1/tasks/<id>"}`，图片地址在 `data[0].url`，原来节点拿到这种回执会当「没有图片」报错。改动：`_PARAM_ERROR_HINTS` 补 `invalid image parameters` / `invalid_parameter` / `invalid value`；精简重试真的只留 `model/prompt/n/size`（原来漏了 `seed` 与 `negative_prompt`）；新增 `_await_task()` 按 `poll_url` 轮询到 `completed` 再取图，失败/超时给明确提示，同步返回 `data[]` 的网关完全不受影响（`_poll_path()` 会把 `poll_url` 折算成相对 `base_url` 的 `/tasks/<id>`，避免路径重复拼接）；日志多打一行 `附加字段：quality, seed`，下次 400 一眼能看出是哪个字段；`usage.py` 支持方舟按张计费的 `image_1_5k_count` / `image_2k_count` → `用量（图像）：1.5K 图 1 张`。`smoke_test.py` 新增 `check_image_async()`，`mock_test.py` 加假异步任务与假 `quality` 拒绝两条端到端用例。
-- v2.8.4 → v2.9.0：**图像 / 视频节点也开始在控制台打用量**。新增 `draftbench/usage.py`，把三家的 `usage` 字段统一成一行：文本（`prompt_tokens` / `completion_tokens`）、图像（`input_tokens` / `output_tokens`）、视频（`output.video_tokens`）都认，没有合计时用输入 + 输出补一个。日志形如 `[稿台] 用量（视频）：视频 260,100 tokens`、`[稿台] 用量（图像）：输入 123 · 输出 456 · 合计 579 tokens`；`details` 里那些 0 的分项直接跳过，上游不返回 `usage` 时整行不打（不刷噪音）。文本节点原来那行 `用量：prompt=… completion=…` 一并换成统一格式。`smoke_test.py` 新增 `check_usage()`，覆盖三种形态、嵌套 `output`、只有合计、缺合计、无字段不打印。
+- v2.8.4 → v2.9.0：**图像 / 视频节点也开始在控制台打用量**。新增 `draftbench/usage.py`，把三家的 `usage` 字段统一成一行：文本（`prompt_tokens` / `completion_tokens`）、图像（`input_tokens` / `output_tokens`）、视频（`output.video_tokens`）都认，没有合计时用输入 + 输出补一个。日志形如 `[CaiZidong视觉工场] 用量（视频）：视频 260,100 tokens`、`[CaiZidong视觉工场] 用量（图像）：输入 123 · 输出 456 · 合计 579 tokens`；`details` 里那些 0 的分项直接跳过，上游不返回 `usage` 时整行不打（不刷噪音）。文本节点原来那行 `用量：prompt=… completion=…` 一并换成统一格式。`smoke_test.py` 新增 `check_usage()`，覆盖三种形态、嵌套 `output`、只有合计、缺合计、无字段不打印。
 - v2.8.3 → v2.8.4：**代理挂掉不再拖垮节点**。如果 ComfyUI 启动脚本为了 ComfyUI-Manager 设了 `HTTP(S)_PROXY`，代理客户端一关，`requests` / `urllib` 就会抛 `ProxyError … [WinError 10061] 由于目标计算机积极拒绝`，文本 / 图像 / 视频节点全部报错。现在两处都加了兜底：① `http_api._request()` 判定「这次失败是环境变量带来的代理连不上」时，把这条会话切成直连（`trust_env=False` + 清空 `proxies`）再试一次，并在日志写 `环境变量里的代理连不上（…），已改为直连重试`；后续请求一路直连，不再每次撞一遍。② `cos._urlopen()` 同样处理，COS 上传遇到代理拒绝时换 `ProxyHandler({})` 直连。**节点里手填了代理时不干预**（听用户的，直接报错）。`smoke_test.py` 新增 `check_proxy_fallback()`：假会话第一次抛 `ProxyError`、直连成功，断言重试一次即通且之后保持直连；另一组断言手填代理失败时不许偷偷切直连。
 - v2.8.2 → v2.8.3：**提示词框数量下限放到 0**。`prompt_count` 的 `min` 由 1 改 0，填 0 时一个补充框都不露出、也不参与拼接（只听主提示词）。同时修掉两处「0 被当成假值」的坑：后端原来 `int(prompt_count or 2)` 会把 0 变回 2，改成显式判 `None`；前端 `Number(...) || 2` 同理，改用 `Number.isFinite`。`smoke_test.py` 增加 `prompt_count=0` 的断言，`min` 期望值改为 0。
-- v2.8.1 → v2.8.2：**修「视频编辑任务必然失败」**。Seedance 会按提示词把任务判成视频编辑，这类任务的时长必须跟随原视频（`duration` 只认 `-1`），传 10 秒会被直接判失败。改动三处：① `时长` 下限从 1 放到 **-1**（-1 = 跟随参考视频），`duration < 0` 时不再附带 `seconds`；② `_submit_and_wait` 把「提交 + 轮询」抽成内部函数，命中 `video editing` / `duration must be -1` 这类报错时自动改成 `duration=-1` 重提一次（失败任务不扣费），日志写明原因；③ `prompt 不能为空` 的报错改成带指引（直接打字，或把提示词框转成输入接「稿台 提示词」）。`mock_test.py` 新增 `edit_gate` 假接口：第一次返回视频编辑失败、第二次成功，断言重提时 `duration=-1` 且不带 `seconds`。
+- v2.8.1 → v2.8.2：**修「视频编辑任务必然失败」**。Seedance 会按提示词把任务判成视频编辑，这类任务的时长必须跟随原视频（`duration` 只认 `-1`），传 10 秒会被直接判失败。改动三处：① `时长` 下限从 1 放到 **-1**（-1 = 跟随参考视频），`duration < 0` 时不再附带 `seconds`；② `_submit_and_wait` 把「提交 + 轮询」抽成内部函数，命中 `video editing` / `duration must be -1` 这类报错时自动改成 `duration=-1` 重提一次（失败任务不扣费），日志写明原因；③ `prompt 不能为空` 的报错改成带指引（直接打字，或把提示词框转成输入接「CaiZidong视觉工场 提示词」）。`mock_test.py` 新增 `edit_gate` 假接口：第一次返回视频编辑失败、第二次成功，断言重提时 `duration=-1` 且不带 `seconds`。
 - v2.8.0 → v2.8.1：**视频节点的参考视频 / 音频能直接接了**。新增控件 `auto_upload`「本地素材自动上传」三档：`自动（方舟系才传）`（默认，只在 seedance / doubao / jimeng / `-r2v` / `-i2v` 这类 URL-only 模型上动手）、`总是上传`、`不上传`。命中时把接点里的本地视频 / 音频按内容哈希传到 COS（`draftbench/ref/<sha1 前 20 位>.mp4`），先 HEAD 查重、命中就复用地址，**同一段素材复跑不会重复上传，URL 也不会漂**；成功则替代 base64 提交，失败只打日志不中断，仍走原来的提示。`cos.py` 新增 `ensure_object()` / `object_exists()` / `content_key()`；方舟系那条报错改成「自动上传」与「手填 URL」二选一。`cos_test.py` 增加自动上传策略与去重用例（同字节两次调用得到同一地址、公网 200）。
-- v2.7.2 → v2.8.0：**新增节点 12「稿台 上传·媒体转URL」**。把图 / 视频 / 音频 PUT 到腾讯云 COS，输出公网 URL，专门解决「方舟系模型只收公网地址、ComfyUI 的 `/view` 是回环地址」这个断点。签名用标准库 `hmac` / `hashlib` / `urllib` 手写 COS v5（`q-header-list` 只签 `host`），**不引入 `cos-python-sdk-v5`**；密钥三档优先级：节点控件 > `~/.draftbench/cos.json` > 环境变量（`COS_SECRET_ID` 等），密钥不进插件包也不进工作流。文件名按类型自动补 `.png` / `.mp4` / `.wav`，多张图自动加序号，中文与空格路径会做 URL 编码；失败时把 COS 返回的 `Code` / `Message` 翻成中文（`SignatureDoesNotMatch` 专门提示「SecretKey 别带分隔斜杠」）。新增 `tests/cos_test.py`（配置优先级、Content-Type 推断、编码，加一次真传 PNG 与本地视频文件并回验公网 200）；`smoke_test.py` 期望表、`loader_test.py` 节点数（12）、README 同步更新。
+- v2.7.2 → v2.8.0：**新增节点 12「CaiZidong视觉工场 上传·媒体转地址」**。把图 / 视频 / 音频 PUT 到腾讯云 COS，输出公网 URL，专门解决「方舟系模型只收公网地址、ComfyUI 的 `/view` 是回环地址」这个断点。签名用标准库 `hmac` / `hashlib` / `urllib` 手写 COS v5（`q-header-list` 只签 `host`），**不引入 `cos-python-sdk-v5`**；密钥三档优先级：节点控件 > `~/.draftbench/cos.json` > 环境变量（`COS_SECRET_ID` 等），密钥不进插件包也不进工作流。文件名按类型自动补 `.png` / `.mp4` / `.wav`，多张图自动加序号，中文与空格路径会做 URL 编码；失败时把 COS 返回的 `Code` / `Message` 翻成中文（`SignatureDoesNotMatch` 专门提示「SecretKey 别带分隔斜杠」）。新增 `tests/cos_test.py`（配置优先级、Content-Type 推断、编码，加一次真传 PNG 与本地视频文件并回验公网 200）；`smoke_test.py` 期望表、`loader_test.py` 节点数（12）、README 同步更新。
 - v2.7.2 → v2.8.0（同版）：`draftbench/cos.py` 独立成模块，`put_object()` / `resolve_config()` / `probe()` 可被别的节点复用。
 - v2.7.1 → v2.7.2：**「文本」接点不用再写 `@文本N`**。以前接上文本节点必须在正文里手动写占位符，忘了就等于白接；现在 `compose()` 在引用解析之后，把没写占位符的那几段文本按接点顺序追加到提示词末尾（`@文本1` 写了就内联在原位，两者可以混用：写了的插在指定位置，没写的排队追加）。`report` 追加 `文本拼接：…已按接点顺序追加到末尾`，`manifest` 追加 `text_appended`，`used` 也会把追加过的段记为已引用，不再误报「未引用」。`smoke_test.py` 增加「全追加」「内联 + 追加混用」两组断言。
 - v2.7.0 → v2.7.1：**修「Nodes 2.0 下提示词框数量不生效」**。原因有两层：① Nodes 2.0 用 Vue 重绘节点，控件的显隐读的是前端 widget store 里的快照，只改 `widget.hidden` / `options.hidden` 到不了 store；现在 `setHidden()` 结尾会调用控件自带的 `setNodeId(node.id)` 重新注册一次，把本地 visibility 写回 store（前端 `registerWidget` 的合并分支会带上 `suppression.byExtension`）；② 上一版 `setHidden()` 里引用了不存在的 `node` 变量，`applyVisibility()` 每次循环都会抛 `ReferenceError` 被打断，所以只有第一次运行的那一格生效。现在签名改成 `setHidden(node, widget, hidden)`。另外给数量控件挂了 `callback` 钩子（`hookCountWidget()`），改数字立刻重算，不依赖前端是否派发 `onWidgetChanged`。实机验证：数量 2 → 露出 2 个框，改 4 → 露出 4 个，改回 2 → 收回 2 个。
@@ -786,7 +787,7 @@ ComfyUI 按**位置**序列化控件值，所以新参数一律追加在既有�
 
 - v2.2.0 → v2.2.1：**宫格拼图改成一上来就有 4 路图像接点**（原来跟别的节点一样是「连一张长一个」，拼图节点这样太别扭），接满 4 张会自动再长第 5 个；输出名改成中文「宫格图 / 说明」。底色调色板补了兜底：节点内色带挂不上时，右键菜单里也有 8 个预设底色可选；调色板挂载成功会在控制台打一行日志，方便确认是不是旧前端缓存没刷新。
 
-- v2.1.0 → v2.2.0：**新增「稿台 宫格拼图」节点**。多张图自动排成 N 宫格：`列数` 留 0 按张数取接近正方形的排法（2 张 2×1、3-4 张 2×2、5-6 张 3×2），也可固定 2/3/4 列。输出分辨率只给一个**最长边**像素值，另一条边按格子比例算，不拉伸；格子比例取输入图的中位宽高比。每格支持「完整装入 / 铺满裁剪」。`透明处铺底色` 开关 + 底色色带（8 个预设 + 取色器）决定透明区域是不透明填充还是保留 alpha；透明蒙版按序号与图像配对（与排版合成同一套规则）。`保存宫格图` 落盘到 output，节点显示缩略图，`info` 输出尺寸摘要。`smoke_test.py` 增加排列规则、最长边口径、间距底色、透明保留、蒙版与批量图六组断言。
+- v2.1.0 → v2.2.0：**新增「CaiZidong视觉工场 宫格拼图」节点**。多张图自动排成 N 宫格：`列数` 留 0 按张数取接近正方形的排法（2 张 2×1、3-4 张 2×2、5-6 张 3×2），也可固定 2/3/4 列。输出分辨率只给一个**最长边**像素值，另一条边按格子比例算，不拉伸；格子比例取输入图的中位宽高比。每格支持「完整装入 / 铺满裁剪」。`透明处铺底色` 开关 + 底色色带（8 个预设 + 取色器）决定透明区域是不透明填充还是保留 alpha；透明蒙版按序号与图像配对（与排版合成同一套规则）。`保存宫格图` 落盘到 output，节点显示缩略图，`info` 输出尺寸摘要。`smoke_test.py` 增加排列规则、最长边口径、间距底色、透明保留、蒙版与批量图六组断言。
 
 - v2.0.3 → v2.1.0：**密钥文件支持命名条目，配置节点可按 Key名称 选择**。密钥文件现在能写多套配置——`[主网关]` 这样的方括号段落，里面用 `接口地址` / `base_url` 与 `密钥` / `api_key` 两个字段描述一条完整连接。配置节点新增 `key_name` 下拉，候选直接从密钥文件里读（新路由 `/draftbench/keys`），选中后接口地址与密钥一起生效：密钥仍以节点里填的为最高优先级，接口地址则以条目为准，前端会把选中条目的地址自动同步进「接口地址」控件。改完密钥文件在节点右键「刷新 Key 名称列表」即可生效，改「密钥文件」路径也会自动重读。老的裸密钥写法（一行 `sk-xxx`、`KEY=xxx`）继续兼容，不带名字时行为与 v2.0.3 完全一致。`smoke_test.py` 增加条目解析、按名称取地址/密钥、节点密钥优先级、无名字回退四组断言。
 
@@ -794,7 +795,7 @@ ComfyUI 按**位置**序列化控件值，所以新参数一律追加在既有�
 
 - v2.0.1 → v2.0.2：**底图与素材尺寸不一致时透传报错**。实机报 `RuntimeError: Sizes of tensors must match except in dimension 0. Expected size 1920 but got size 2304`——底图 1920 宽、素材 2304 宽，`torch.cat` 拼不了。改法：拼接前先把素材 batch 按**底图尺寸**缩放（`_resize_batch`，bilinear + antialias），并在日志里写明原尺寸与缩放结果。底图尺寸不变（它是要保留的那张），只动素材。`smoke_test.py` 加一条混尺寸断言（底图 640x480 + 两张 320x200 → (3, 480, 640, 3)）。
 - v2.0.0 → v2.0.1：**版式框的底图一起透传**。实机反馈：底图接在版式框的 `background` 上，但生成图里根本没有那张背景——因为 `images` 输出只打包素材图，底图只用来显示画布、定标记图尺寸和拼预览，没往下流。改法：底图接入时自动排在 batch 第 1 张（`@图1` = 底图），素材从 `@图2` 起顺延，`@图N` 校验的张数也把底图算进去。状态栏会写「透传 N 张（@图1=底图）」。**注意编号变了**：之前 `@图1` 是第一张素材，现在是底图，已写好的 `@图N` 要整体后移一位。`smoke_test.py::check_layout_node` 加三条断言（底图在第 1 张 / 素材顺延 / 只接底图）。
-- v1.14.0 → v2.0.0：**整包改名 `ComfyUI-API-Suite` → `ComfyUI-Draftbench`（中文名「稿台」）**。理由：这套节点真正的共同目标是「把一句需求变成可交付的设计稿」，不是「包一层 API」，旧名会把它讲成纯接口工具。改到位的清单：目录 `ComfyUI-Draftbench`、Python 包 `draftbench/`、前端 `web/draftbench*.js`、类名 `APISuite*` → `Draftbench*`、节点前缀 `APIConfigNode` → `DraftbenchConfigNode`、路由 `/draftbench/download` 与 `/draftbench/preview_state`、前端扩展名 `Draftbench.*`、状态目录环境变量 `DRAFTBENCH_STATE_DIR`（返回值类型名 `API_CONFIG` 保留，它确实就是配置对象）。节点显示名统一成 `稿台 XX (Draftbench)`，功能名不变（配置 / 文本生成 / 图像生成 / 视频生成 / 提示词 / 预览 / 设计稿导出 PSD/AI / 长图拼接 / 版式框 / 排版合成），分类名 `稿台`。**旧工作流里的节点会认不出来，需要重新拖一遍**（按你的要求，不做兼容层）。踩到的坑记一笔：`design_export.py` 里写 PDF 头部用的是 `b"..."` 字节串，改名把中文「稿台」塞进非 ASCII 位置会直接 `SyntaxError`，现在 Producer/Creator 固定写 `ComfyUI Draftbench`。
+- v1.14.0 → v2.0.0：**整包改名 `ComfyUI-API-Suite` → `ComfyUI-Draftbench`（中文名「CaiZidong视觉工场」）**。理由：这套节点真正的共同目标是「把一句需求变成可交付的设计稿」，不是「包一层 API」，旧名会把它讲成纯接口工具。改到位的清单：目录 `ComfyUI-Draftbench`、Python 包 `draftbench/`、前端 `web/draftbench*.js`、类名 `APISuite*` → `Draftbench*`、节点前缀 `APIConfigNode` → `DraftbenchConfigNode`、路由 `/draftbench/download` 与 `/draftbench/preview_state`、前端扩展名 `Draftbench.*`、状态目录环境变量 `DRAFTBENCH_STATE_DIR`（返回值类型名 `API_CONFIG` 保留，它确实就是配置对象）。节点显示名统一成 `CaiZidong视觉工场 XX (Draftbench)`，功能名不变（配置 / 文本生成 / 图像生成 / 视频生成 / 提示词 / 预览 / 设计稿导出 PSD/AI / 长图拼接 / 版式框 / 排版合成），分类名 `CaiZidong视觉工场`。**旧工作流里的节点会认不出来，需要重新拖一遍**（按你的要求，不做兼容层）。踩到的坑记一笔：`design_export.py` 里写 PDF 头部用的是 `b"..."` 字节串，改名把中文「CaiZidong视觉工场」塞进非 ASCII 位置会直接 `SyntaxError`，现在 Producer/Creator 固定写 `ComfyUI Draftbench`。
 - v1.13.3 → v1.14.0：**本行样式扩成「色 / 字体 / 字号 / 对齐」四项，字号单位标明 px**。实机反馈：字色生效了，但「本行字体」选了没反应，并要求把字号、对齐也做成本行快捷、字号标 px。[改法]① 字体没反应的原因是字体下拉的选项取自 `font` 控件的 `options.values`，拿不到时列表是空的，选什么都没得选；现在选项不足时用 `text_layer._FONT_FILES` 同名的内置字体表兜底，并且每次刷新只比较列表、不再无脑重建 `<option>`，轮询刷新时也不再覆盖正在操作的那个控件（`document.activeElement` 判断），避免点选被 400ms 的刷新抢掉。② 面板加到三行：色板/取色器、字体 + 字号、对齐 + 状态字；字号是 number 输入（单位 px，留空=跟随全局、填 0 等于自动），对齐给九个方位 + 跟随全局。③ 新增 `draftbench_marker.js::parseMarkers()` 读回一行已有标记，三个控件都会回显当前行的值。④ 字号写进标记时带单位（`[字号=48px]`），`text_layer._token_kind()` 同时认 `48` / `48px` / `48PX`，旧标记不用改。⑤ 合成节点的控件标签从「字号」改成「字号(px)」（只改显示名，`font_size` 不变）。测试：`marker_test.mjs` 加到 20 项（含 px 与 parseMarkers），`smoke_test.py::check_text_markers` 加四种字号写法断言。
 - v1.13.2 → v1.13.3：**兼容 Nodes 2.0（新渲染模式）**。实机反馈：原版 LiteGraph 画布模式下正常，切到 Nodes 2.0 就没反应。原因是两种模式的 DOM 不一样：Nodes 2.0 的控件由 Vue 组件渲染，DOM 控件经 `xA` 组件 portal 挂载，`[data-node-id]` 不一定在祖先链上，`WidgetTextarea` 还在根节点上做了 `onPointerdownCapture` 的 `stop`，事件未必能顺利落到 document。[改法]① 加 400ms 轮询兜底，直接看 `document.activeElement` 是不是 `textarea.comfy-multiline-input`，完全不依赖事件；② 节点识别改成四级兜底：`[data-node-id]` → Vue `__vueParentComponent` 链上的 `nodeId` prop → 文案值相等 → 几何位置（文案框的矩形就在控件排正上方、且同列）；③ 面板第二行末尾加 `待接上 / 已接上` 状态字，接不上时一眼能看出来，不用开控制台。
 - v1.13.1 → v1.13.2：**再修「移动光标没反应」**（v1.13.1 只修了一半）。① 取值读错了地方：这个版本的多行文本控件由 `addMultilineWidget` 创建，真值是 `<textarea>.value` 与控件 store，`widget.value` 只是 `setValue()` 时维护的镜像，读旧工作流时完全可以是空串；`caretLine('')` 必定返回 null，于是面板永远显示「全部」。现在 `textOf()` 优先读 textarea、为空才回落到镜像。② 事件绑定改成 `document` 捕获 + `[data-node-id]` 归属判定，不再依赖「创建时抓到的那一个元素」，文本框懒挂载或被 Vue 重建都能收到；③ 写回文案时 textarea 与镜像都写、先摆光标再派发 `input`，让 `bindMultilineTextareaWidget` 把值同步进 store，PSD 导出读到的值才一致；④ `widget.inputEl` 在新版是 deprecated 别名（访问会打警告），统一改用 `widget.element`；⑤ 首次成功识别行号时在控制台打一行「文案光标跟踪已接上」，方便排障。
@@ -804,12 +805,12 @@ ComfyUI 按**位置**序列化控件值，所以新参数一律追加在既有�
 - v1.10.0 → v1.11.0：**文案也能当 PSD 图层**。需求是「像 logo 那样把文案也以图层形式放进 PSD」，且文案从文本输入框来、要能自定义字体和字号、位置要在版式框里明确。[改法]① 新增 `draftbench/text_layer.py`：字体按名字找系统字体文件（msyh / simhei / simsun / 思源…），找不到直接报错并列出可用的；`_wrap()` 按框宽折行（中日韩逐字断、英文尽量整词断）、`render_text()` 从框高 60% 起算并逐步缩到放得下；② 合成节点加 `text` 多行框 + `font` / `font_file` / `font_size` / `line_gap` / `text_color` / `text_align` / `auto_shrink` 七项（都追加在末尾，旧工作流控件顺序不动）；③ `composite()` 把第 N 条文案排进第 N 个 `type=text` 框，压在素材之上，同样记进 `layers`，图层名「文案 1 · 前八个字」；④ 顺手修了个老问题：分层数据里的**底图层现在存原始底图**，素材不再烤进底图，否则关掉图层图还在。`smoke_test.py` 新增 `check_text_layers`（一行一条 / 字体缺失报错 / 自动缩字号 / 图层矩形 / 底图不被烤字 / 多出的文案有提示 / 无文字框时明确报错）。
 - v1.9.2 → v1.10.0：**设计稿导出支持真图层**。实机反馈：导出的 PSD / AI 只有一张拍平图，底图与 logo 混在一起，没法单独改。[改法]① `composite()` 贴图时顺手把每张素材的落点（x / y / w / h）与那块 RGBA 记进 `layers` 参数，合成节点用它把「底图 + 每个素材」各存一张 PNG 到 `output/draftbench/__layers/`，打包成 JSON 从新增的第 3 路输出 `layers` 给出去；② `design_export.write_psd_layered()` 按 Adobe 规范写多图层 PSD——图层记录**从底层往上**排（先查证过：psd_tools 的合成是按记录顺序一层层 over 上去的），每层只占自己的矩形所以文件不翻倍，图层名走 `luni` 标签存 UTF-16，中文不会变问号；③ `write_ai_layered()` 把每层包进 PDF 的 OCG 可选内容组，Illustrator 打开就是分层的；④ 导出节点新增 `layers` 输入，接上分层，不接/读不懂自动退回单图层并打日志。`smoke_test.py` 新增 `check_design_layers`（图层数 / 顺序 / 中文名 / 图层偏移 / OCG 数量 / 无分层时降级）。
 
-- v1.5.16 → v1.6.0：新增**节点 9「稿台 版式框」**——复用 ComfyUI 自带的画框编辑器（前端控件注册表里 `BOUNDING_BOXES → useBoundingBoxesWidget()`，编辑器按节点上名为 `width` / `height` 的控件读画布尺寸），但把框翻译成 API 能用的三样东西：`<bbox>x1 y1 x2 y2</bbox>` 提示词（可选 0~999 归一化或绝对像素）、与原图等大的透明 markup 图 + alpha 蒙版、坐标 JSON。同时给图像节点加了 `markup` 输入：接上后走 JSON base64 发 `markup` 字段，网关报参数不支持则自动摘掉重试。节点数由 8 变 9（`layout.py` + `nodes/layout_node.py`），`order_test.py` 的 `TAIL_ALLOWED` 加 `markup`。
+- v1.5.16 → v1.6.0：新增**节点 9「CaiZidong视觉工场 版式框」**——复用 ComfyUI 自带的画框编辑器（前端控件注册表里 `BOUNDING_BOXES → useBoundingBoxesWidget()`，编辑器按节点上名为 `width` / `height` 的控件读画布尺寸），但把框翻译成 API 能用的三样东西：`<bbox>x1 y1 x2 y2</bbox>` 提示词（可选 0~999 归一化或绝对像素）、与原图等大的透明 markup 图 + alpha 蒙版、坐标 JSON。同时给图像节点加了 `markup` 输入：接上后走 JSON base64 发 `markup` 字段，网关报参数不支持则自动摘掉重试。节点数由 8 变 9（`layout.py` + `nodes/layout_node.py`），`order_test.py` 的 `TAIL_ALLOWED` 加 `markup`。
 
-- v1.5.16 → v1.6.0：新增节点 9「稿台 版式框」；图像节点末尾追加 `markup` 接点（接点不参与控件序列化，旧工作流不受影响，不接就是原来的行为）。
+- v1.5.16 → v1.6.0：新增节点 9「CaiZidong视觉工场 版式框」；图像节点末尾追加 `markup` 接点（接点不参与控件序列化，旧工作流不受影响，不接就是原来的行为）。
 - v1.6.0 → v1.6.1：**视频任务超时不再白丢结果**。① 轮询每 30 秒打一条心跳（`已等待 Ns（状态 xxx，上限 Ns）`），以前只在状态变化时打日志，任务卡住时会静默十几分钟，看着像假死；② 超时报错里带上任务 ID、最后状态和「续跑任务ID」的用法；③ 视频节点末尾追加 `resume_task_id`（高级参数里）：填了就**跳过提交**，直接接管这个任务轮询并下载——网关侧卡死或本地超时后，等它跑完再续跑一次就能把视频捡回来，不重复提交、不重复扣费；④ `max_wait` 默认 900 → 1800（旧工作流已序列化的值不受影响，可自行改）。`order_test.py` 的 `TAIL_ALLOWED` 加 `resume_task_id`。
 
-- v1.6.1 → v1.7.0：新增**节点 10「稿台 排版合成」**——把 logo / 图标 / 产品图按版式框坐标**真贴**到底图上（框负责留位、素材负责保真，不交给模型画商标）。`draftbench/composite.py` 做纯逻辑：`parse_slots` 把素材按顺序对到框（留空只挑 obj 框，text 框留给后期叠字）、底图与版式画布不等大时按比例折算坐标、`place()` 支持 cover 裁剪 / contain 留白 + 九宫格对齐 + 圆角 + 内边距。节点可存 PNG 并复用下载面板（`draftbench_export.js` 加一档「下载合成图」）。节点数 9 → 10。
+- v1.6.1 → v1.7.0：新增**节点 10「CaiZidong视觉工场 排版合成」**——把 logo / 图标 / 产品图按版式框坐标**真贴**到底图上（框负责留位、素材负责保真，不交给模型画商标）。`draftbench/composite.py` 做纯逻辑：`parse_slots` 把素材按顺序对到框（留空只挑 obj 框，text 框留给后期叠字）、底图与版式画布不等大时按比例折算坐标、`place()` 支持 cover 裁剪 / contain 留白 + 九宫格对齐 + 圆角 + 内边距。节点可存 PNG 并复用下载面板（`draftbench_export.js` 加一档「下载合成图」）。节点数 9 → 10。
 - v1.7.0 → v1.7.1：**排版合成的 `layout` 解析加容错**。真机遇到用户往这个框里手填 `300,300`（以为是画布尺寸），旧版只报「不是合法 JSON」，看不出问题在哪。解析拆到 `draftbench/layout_parse.py`：① 认得出 `宽,高` / `宽x高` 写法，直接说「画布宽高在版式框节点上设」；② 前后夹着别的文字也能从第一个 `{` / `[` 取到 JSON；③ 也能直接吃原生画布数据（`editor_state` 数组 / 单个 `{x,y,width,height}`），画布尺寸按最大边界推断；④ 报错时把实际收到的内容开头引出来。
 - v1.9.1 → v1.9.2：**排版合成的透明蒙版支持多路**。实机反馈：素材接到第 2、3 张时只有一个 `alpha_mask`，后面几张没地方接蒙版。改法：前端 `SOCKET_GROUPS` 给合成节点加 `alpha_mask` 分组（`MEDIA_SOCKET_RES` 加一条 `^alpha_mask(_\d+)?$`），接上一个自动长下一个；后端把素材与蒙版都按**序号**配对（`image/index` ↔ `alpha_mask/index`），顺手换了收集函数 `_collect_indexed()`，这样「只接 image_2」时蒙版也不会错位到第 1 张。日志会写「N 张素材接入了透明蒙版」。
 - v1.9.0 → v1.9.1：**素材记号按光标插入**。实机反馈两点：① 点缩略图是把 `@图1` 追加到提示词结尾，光标在哪都没用；② 光标停在版式框的「描述 / 正文」框里时，记号也该插进那个框。改法：`insertToken()` 先看 `document.activeElement` —— 是文本域（含 ComfyUI 版式框里那两个 Vue 文本框）就按它的 `selectionStart/End` 替换式插入并派发 `input` 让模型同步；是提示词框就插在光标处；都不在就插到上次记录的光标位置（`keyup/mouseup/click/select/input/blur` 五点记录）。缩略图仍用 `pointerdown + preventDefault`，所以点它不会把焦点从描述框抢走。

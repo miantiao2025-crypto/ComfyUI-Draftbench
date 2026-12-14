@@ -1,4 +1,4 @@
-"""节点 12：稿台 上传 —— 把图 / 视频 / 音频传到腾讯云 COS，输出公网 URL。
+"""节点 12：CaiZidong视觉工场 上传 —— 把图 / 视频 / 音频传到腾讯云 COS，输出公网 URL。
 
 给「方舟 / 即梦系只收公网 URL」这类要求用：本地素材在 ComfyUI 里只有一个
 127.0.0.1 的地址，外部服务器拉不到；这个节点直接把文件 PUT 到自己的桶里，
@@ -58,7 +58,7 @@ class DraftbenchUploadNode:
     `~/.draftbench/cos.json`，最后是环境变量。
     """
 
-    CATEGORY = "稿台"
+    CATEGORY = "CaiZidong视觉工场"
     FUNCTION = "upload"
     NO_ADVANCED = True
     RETURN_TYPES = ("STRING", "STRING")
@@ -85,7 +85,7 @@ class DraftbenchUploadNode:
             },
             "optional": {
                 "image": ("IMAGE", {"tooltip": "要上传的图，接多个会依次长出 图像 2、图像 3…；batch 里每张都会单独上传"}),
-                "video": ("VIDEO", {"tooltip": "要上传的视频，接「加载视频」或「稿台 视频生成」的输出"}),
+                "video": ("VIDEO", {"tooltip": "要上传的视频，接「加载视频」或「CaiZidong视觉工场 视频生成」的输出"}),
                 "audio": ("AUDIO", {"tooltip": "要上传的音频，会转成 wav 再传"}),
                 "video_path": ("STRING", {
                     "default": "",
@@ -147,7 +147,7 @@ class DraftbenchUploadNode:
 
         if not assets:
             raise ValueError(
-                "稿台 上传：没有可上传的素材。接 image / video / audio，或在 video_path 里写本地文件路径"
+                "CaiZidong视觉工场 上传：没有可上传的素材。接 image / video / audio，或在 video_path 里写本地文件路径"
             )
 
         urls: list[str] = []
@@ -176,4 +176,4 @@ class DraftbenchUploadNode:
 
 
 NODE_CLASS_MAPPINGS = {"DraftbenchUpload": DraftbenchUploadNode}
-NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchUpload": "稿台 上传·媒体转URL (Draftbench)"}
+NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchUpload": "CaiZidong视觉工场 上传·媒体转地址"}

@@ -1,4 +1,4 @@
-"""节点 1：稿台 配置。"""
+"""节点 1：CaiZidong视觉工场 配置。"""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ class DraftbenchConfigNode:
     其余三个节点只需连这一根线，不用重复填 Key。
     """
 
-    CATEGORY = "稿台"
+    CATEGORY = "CaiZidong视觉工场"
     FUNCTION = "build"
     RETURN_TYPES = ("API_CONFIG",)
     RETURN_NAMES = ("接口配置",)
@@ -141,28 +141,28 @@ class DraftbenchConfigNode:
         masked = f"{cfg.api_key[:4]}***{cfg.api_key[-4:]}" if len(cfg.api_key) > 8 else ("已设置" if cfg.api_key else "未设置")
         source = cfg.api_key_source or "未找到"
         print(
-            f"[稿台] 配置就绪：{cfg.base_url} | key={masked}（来源：{source}） | timeout={cfg.timeout}s",
+            f"[CaiZidong视觉工场] 配置就绪：{cfg.base_url} | key={masked}（来源：{source}） | timeout={cfg.timeout}s",
             flush=True,
         )
         if key_name and key_name != NO_KEY_NAME:
             names = key_name_options(api_key_file)
             if key_name not in names:
                 print(
-                    f"[稿台] 提示：密钥文件里没有 Key名称「{key_name}」，已回退到其它来源。"
+                    f"[CaiZidong视觉工场] 提示：密钥文件里没有 Key名称「{key_name}」，已回退到其它来源。"
                     f"当前可用：{'、'.join(n for n in names if n != NO_KEY_NAME) or '无'}",
                     flush=True,
                 )
         if not cfg.api_key:
             print(
-                "[稿台] 提示：没读到密钥。可在节点里填、填「密钥文件」路径，"
+                "[CaiZidong视觉工场] 提示：没读到密钥。可在节点里填、填「密钥文件」路径，"
                 "或在启动 ComfyUI 前设置环境变量 COMFY_API_KEY。",
                 flush=True,
             )
         if cfg.models:
             summary = "、".join(f"{MODEL_KIND_LABELS[k]} {v}" for k, v in cfg.models.items())
-            print(f"[稿台] 模型预设：{summary}（生成节点自己填了模型时以生成节点为准）", flush=True)
+            print(f"[CaiZidong视觉工场] 模型预设：{summary}（生成节点自己填了模型时以生成节点为准）", flush=True)
         return (cfg,)
 
 
 NODE_CLASS_MAPPINGS = {"DraftbenchConfig": DraftbenchConfigNode}
-NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchConfig": "稿台 配置 (Draftbench)"}
+NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchConfig": "CaiZidong视觉工场 配置"}

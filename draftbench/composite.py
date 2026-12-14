@@ -3,7 +3,7 @@
 为什么不让模型直接画 logo：任何生图模型都还原不准一个具体商标，边角会被重画。
 所以分工是——框只负责「预留位置」，品牌资产用原文件按像素贴上去。
 
-坐标来源是「稿台 版式框」的 `layout` JSON（`bbox_px` 为画布像素坐标）。
+坐标来源是「CaiZidong视觉工场 版式框」的 `layout` JSON（`bbox_px` 为画布像素坐标）。
 底图尺寸与版式画布不一致时按比例折算，保证相对位置不变。
 解析与容错都在 `layout_parse.load_layout` 里（v1.7.1 拆出去，出错时能说清收到了什么）。
 """
@@ -369,7 +369,7 @@ def composite(
 
     lw, lh, boxes = load_layout(layout_raw)
     if not boxes:
-        raise ValueError("版式里一个框都没有：先在「稿台 版式框」里画框，再把「坐标JSON」接过来")
+        raise ValueError("版式里一个框都没有：先在「CaiZidong视觉工场 版式框」里画框，再把「坐标JSON」接过来")
 
     bw, bh = canvas.size
     sx, sy = bw / max(1, lw), bh / max(1, lh)

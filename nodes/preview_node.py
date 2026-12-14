@@ -20,7 +20,7 @@ from ..draftbench.media import save_preview_ui
 class DraftbenchPreviewNode:
     """文本 / 图像的暂存与预览，输入断开也能继续输出上次内容。"""
 
-    CATEGORY = "稿台"
+    CATEGORY = "CaiZidong视觉工场"
     FUNCTION = "cache"
     NO_ADVANCED = True  # 这个节点没有「高级参数」分组，order_test 会跳过
     # 它是「终点」：即使下游没接任何节点，工作流也算有输出（否则会报「提示无输出」），
@@ -146,4 +146,4 @@ class DraftbenchPreviewNode:
 
 
 NODE_CLASS_MAPPINGS = {"DraftbenchPreview": DraftbenchPreviewNode}
-NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchPreview": "稿台 预览 (Draftbench)"}
+NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchPreview": "CaiZidong视觉工场 预览"}

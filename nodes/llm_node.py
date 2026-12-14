@@ -27,7 +27,7 @@ class DraftbenchTextNode:
       选「原视频编码」则直接塞 video_url，需要网关支持（Qwen-VL 等）。
     """
 
-    CATEGORY = "稿台"
+    CATEGORY = "CaiZidong视觉工场"
     FUNCTION = "generate"
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("文本",)
@@ -233,4 +233,4 @@ def _post_chat(session, api_config, url, payload):
 
 
 NODE_CLASS_MAPPINGS = {"DraftbenchText": DraftbenchTextNode}
-NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchText": "稿台 文本生成 (Draftbench)"}
+NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchText": "CaiZidong视觉工场 文本生成"}

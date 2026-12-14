@@ -31,19 +31,19 @@ NODE_CLASS_MAPPINGS = {
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "DraftbenchConfig": "稿台 配置 (Draftbench)",
-    "DraftbenchText": "稿台 文本生成 (Draftbench)",
-    "DraftbenchImage": "稿台 图像生成 (Draftbench)",
-    "DraftbenchVideo": "稿台 视频生成 (Draftbench)",
-    "DraftbenchPrompt": "稿台 提示词 (Draftbench)",
-    "DraftbenchPreview": "稿台 预览 (Draftbench)",
-    "DraftbenchExport": "稿台 设计稿导出 PSD/AI (Draftbench)",
-    "DraftbenchLongImage": "稿台 长图拼接 (Draftbench)",
-    "DraftbenchLayout": "稿台 版式框 (Draftbench)",
-    "DraftbenchComposite": "稿台 排版合成 (Draftbench)",
-    "DraftbenchGrid": "稿台 宫格拼图 (Draftbench)",
-    "DraftbenchUpload": "稿台 上传·媒体转URL (Draftbench)",
-    "DraftbenchRatio": "稿台 画幅 (Draftbench)",
+    "DraftbenchConfig": "CaiZidong视觉工场 配置",
+    "DraftbenchText": "CaiZidong视觉工场 文本生成",
+    "DraftbenchImage": "CaiZidong视觉工场 图像生成",
+    "DraftbenchVideo": "CaiZidong视觉工场 视频生成",
+    "DraftbenchPrompt": "CaiZidong视觉工场 提示词",
+    "DraftbenchPreview": "CaiZidong视觉工场 预览",
+    "DraftbenchExport": "CaiZidong视觉工场 设计稿导出 PSD/AI",
+    "DraftbenchLongImage": "CaiZidong视觉工场 长图拼接",
+    "DraftbenchLayout": "CaiZidong视觉工场 版式框",
+    "DraftbenchComposite": "CaiZidong视觉工场 排版合成",
+    "DraftbenchGrid": "CaiZidong视觉工场 宫格拼图",
+    "DraftbenchUpload": "CaiZidong视觉工场 上传·媒体转地址",
+    "DraftbenchRatio": "CaiZidong视觉工场 画幅",
 }
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]

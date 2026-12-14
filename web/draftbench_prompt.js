@@ -712,7 +712,7 @@ app.registerExtension({
         try {
           ensureBar(node, type);
         } catch (e) {
-          console.warn("[稿台] 素材缩略图初始化失败", e);
+          console.warn("[CaiZidong视觉工场] 素材缩略图初始化失败", e);
         }
       }, 0);
       return result;

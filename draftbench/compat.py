@@ -56,7 +56,7 @@ def _persist(data: dict[str, list[str]]) -> None:
         with open(_STATE_PATH, "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False, indent=2)
     except OSError as exc:
-        print(f"[稿台] 兼容性记录写入失败（不影响本次执行）：{exc}", flush=True)
+        print(f"[CaiZidong视觉工场] 兼容性记录写入失败（不影响本次执行）：{exc}", flush=True)
 
 
 def _remember(bucket: str, value: str) -> bool:

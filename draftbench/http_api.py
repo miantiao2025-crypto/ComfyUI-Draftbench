@@ -17,7 +17,7 @@ from .config import APIConfig
 # 这些状态码值得重试（限流 / 网关抖动 / 服务端临时故障）
 _RETRY_STATUS = {408, 409, 425, 429, 500, 502, 503, 504}
 
-_PREFIX = "[稿台]"
+_PREFIX = "[CaiZidong视觉工场]"
 
 
 def log(msg: str) -> None:
@@ -43,7 +43,7 @@ def new_session(cfg: APIConfig) -> requests.Session:
 
 # ---------------------------------------------------------------- 代理兜底
 # ComfyUI 启动脚本里可能设了 HTTP(S)_PROXY（例如为了让 ComfyUI-Manager 拉 GitHub），
-# 代理客户端一关，requests 就会抛 ProxyError / WinError 10061，整个稿台节点全废。
+# 代理客户端一关，requests 就会抛 ProxyError / WinError 10061，整个CaiZidong视觉工场节点全废。
 # 这里在「代理是环境变量带来的」前提下自动退回直连，只对这条会话生效。
 _PROXY_ENV_KEYS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
 

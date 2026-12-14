@@ -1,5 +1,5 @@
 /**
- * 「稿台 设计稿导出 PSD/AI」与「稿台 长图拼接」的下载面板（v1.5.15）
+ * 「CaiZidong视觉工场 设计稿导出 PSD/AI」与「CaiZidong视觉工场 长图拼接」的下载面板（v1.5.15）
  *
  * 两个节点执行完都会在 ui.draftbench_files 里带回刚写好的文件，这里按格式分组，
  * 每组挂一个按钮。点了走 /draftbench/download（后端带 Content-Disposition），
@@ -197,7 +197,7 @@ app.registerExtension({
           ensurePanel(node, formats);
           node.setSize([Math.max(node.size[0], 320), node.size[1]]);
         } catch (e) {
-          console.warn("[稿台] 下载面板初始化失败", e);
+          console.warn("[CaiZidong视觉工场] 下载面板初始化失败", e);
         }
       }, 0);
       return result;
@@ -209,7 +209,7 @@ app.registerExtension({
       try {
         render(this, message || {}, formats);
       } catch (e) {
-        console.warn("[稿台] 下载按钮刷新失败", e);
+        console.warn("[CaiZidong视觉工场] 下载按钮刷新失败", e);
       }
       return result;
     };

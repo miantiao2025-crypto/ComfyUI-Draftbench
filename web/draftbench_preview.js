@@ -1,5 +1,5 @@
 /**
- * 「稿台 预览」节点的面板（v1.5.16）
+ * 「CaiZidong视觉工场 预览」节点的面板（v1.5.16）
  *
  * 节点里显示三样东西：状态行、文本内容、图像缩略图。
  * 内容来自执行结果（后端 ui.text / ui.images），和画布自绘无关，
@@ -190,7 +190,7 @@ app.registerExtension({
       try {
         render(node, output);
       } catch (e) {
-        console.warn("[稿台] 预览面板刷新失败", e);
+        console.warn("[CaiZidong视觉工场] 预览面板刷新失败", e);
       }
     });
 
@@ -221,7 +221,7 @@ app.registerExtension({
           node.setSize([Math.max(node.size[0], 300), node.size[1]]);
           restore(node);
         } catch (e) {
-          console.warn("[稿台] 预览面板初始化失败", e);
+          console.warn("[CaiZidong视觉工场] 预览面板初始化失败", e);
         }
       }, 0);
       return result;
@@ -233,7 +233,7 @@ app.registerExtension({
       try {
         render(this, message || {});
       } catch (e) {
-        console.warn("[稿台] 预览面板刷新失败", e);
+        console.warn("[CaiZidong视觉工场] 预览面板刷新失败", e);
       }
       return result;
     };

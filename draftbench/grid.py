@@ -71,7 +71,7 @@ def compose_grid(
     """多张 PIL 图 → (宫格图, 信息)。输出 RGBA，空白处透明。"""
     items = [img.convert("RGBA") for img in images if img is not None]
     if not items:
-        raise ValueError("宫格拼图：没有收到任何图片，先接「加载图像」或「稿台 图像生成」的 image")
+        raise ValueError("宫格拼图：没有收到任何图片，先接「加载图像」或「CaiZidong视觉工场 图像生成」的 image")
 
     count = min(len(items), _MAX_CELLS)
     items = items[:count]

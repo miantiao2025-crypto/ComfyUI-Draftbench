@@ -1,5 +1,5 @@
 /**
- * 稿台 前端面板整理
+ * CaiZidong视觉工场 前端面板整理
  *
  * 只做两件事，且完全不改动 Python 侧的控件顺序：
  * 1. 把控件名换成中文（widget.label）
@@ -316,7 +316,7 @@ const RULES = {
 
     if (anyMediaConnected(node, "video")) hidden.add("video_path");
 
-    // v2.14.0：接了「稿台 画幅」，比例与清晰度都以它为准，对应下拉收起来
+    // v2.14.0：接了「CaiZidong视觉工场 画幅」，比例与清晰度都以它为准，对应下拉收起来
     if (inputConnected(node, "aspect_in")) hidden.add("aspect");
     if (inputConnected(node, "size_in")) hidden.add("size");
   },
@@ -385,7 +385,7 @@ function writeCanvasPixels(node, widget, value) {
       ok = false;
     }
   }
-  if (!ok) console.warn(`[稿台] 画布像素写不进「${widget.name}」，当前仍是 ${widget.value}`);
+  if (!ok) console.warn(`[CaiZidong视觉工场] 画布像素写不进「${widget.name}」，当前仍是 ${widget.value}`);
   node.setDirtyCanvas?.(true, true);
   return ok;
 }
@@ -444,7 +444,7 @@ function pushWidgetVisibility(node, widget) {
     widget.__draftbenchPushing = true;
     widget.setNodeId(node.id);
   } catch (error) {
-    console.warn("[稿台] 同步控件可见性失败", error);
+    console.warn("[CaiZidong视觉工场] 同步控件可见性失败", error);
   } finally {
     widget.__draftbenchPushing = false;
   }
@@ -493,7 +493,7 @@ function applyVisibility(node) {
     try {
       rule(node, hidden, get, forceShow);
     } catch (e) {
-      console.warn("[稿台] 规则执行异常", e);
+      console.warn("[CaiZidong视觉工场] 规则执行异常", e);
     }
   }
 
@@ -569,7 +569,7 @@ function syncMediaSockets(node, groups) {
   try {
     for (const group of groups) syncOneGroup(node, group);
   } catch (e) {
-    console.warn("[稿台] 动态接入点处理失败", e);
+    console.warn("[CaiZidong视觉工场] 动态接入点处理失败", e);
   } finally {
     node.__draftbenchSyncing = false;
   }
@@ -627,7 +627,7 @@ function migrateEnums(node) {
     if (!Array.isArray(values) || values.length === 0) continue;
     if (!values.includes(widget.value)) {
       widget.value = values[0];
-      console.info(`[稿台] 控件 ${widget.name} 的旧值已失效，重置为 ${values[0]}`);
+      console.info(`[CaiZidong视觉工场] 控件 ${widget.name} 的旧值已失效，重置为 ${values[0]}`);
     }
   }
 }
@@ -654,7 +654,7 @@ function insertPromptCountValue(node, info) {
   if (!Array.isArray(values) || values.length < 3) return;
   if (typeof values[2] !== "boolean") return; // 已经是新格式
   values.splice(2, 0, 2);
-  console.info("[稿台] 已给老工作流补上「提示词框数量」= 2");
+  console.info("[CaiZidong视觉工场] 已给老工作流补上「提示词框数量」= 2");
 }
 
 function repairLegacyValues(node, info) {
@@ -671,7 +671,7 @@ function repairLegacyValues(node, info) {
     const next = seedIdx >= 0 ? String(values[seedIdx + 1] ?? "") : "";
     if (seedIdx >= 0 && CONTROL_VALUES.has(next)) {
       values.splice(seedIdx + 1, 1);
-      console.info(`[稿台] 已对齐 seed 后面的「生成后控制」值（${next}），控件不会再整体错位`);
+      console.info(`[CaiZidong视觉工场] 已对齐 seed 后面的「生成后控制」值（${next}），控件不会再整体错位`);
     }
   }
 
@@ -682,7 +682,7 @@ function repairLegacyValues(node, info) {
   // 多一格：v1.5.6 存的工作流，旧控件还在，宽度/高度已追加 → 摘掉旧那一格
   if (gap === 1) {
     const raw = values.splice(index, 1)[0];
-    console.info("[稿台] 已移除旧「自定义尺寸」控件占用的那格值，控件值不会错位");
+    console.info("[CaiZidong视觉工场] 已移除旧「自定义尺寸」控件占用的那格值，控件值不会错位");
     return raw;
   }
 
@@ -690,7 +690,7 @@ function repairLegacyValues(node, info) {
   if (gap === -1) {
     const raw = values.splice(index, 1)[0];
     values.push(0, 0);
-    console.info("[稿台] 旧工作流缺「自定义宽 / 自定义高」，已补默认值 0");
+    console.info("[CaiZidong视觉工场] 旧工作流缺「自定义宽 / 自定义高」，已补默认值 0");
     return raw;
   }
 
@@ -708,7 +708,7 @@ function sanitizeWidgets(node) {
     const value = String(widget.value ?? "");
     if (CONTROL_VALUES.has(value)) {
       widget.value = "";
-      console.info(`[稿台] 控件 ${widget.name} 里存着控制词 ${value}（旧版本错位留下的），已清空`);
+      console.info(`[CaiZidong视觉工场] 控件 ${widget.name} 里存着控制词 ${value}（旧版本错位留下的），已清空`);
     }
   }
 }
@@ -728,7 +728,7 @@ function migrateCustomSize(node, raw) {
   width.value = parseInt(match[1], 10);
   height.value = parseInt(match[2], 10);
   console.info(
-    `[稿台] 旧的自定义尺寸 ${match[0]} 已拆成 宽 ${width.value} / 高 ${height.value}`,
+    `[CaiZidong视觉工场] 旧的自定义尺寸 ${match[0]} 已拆成 宽 ${width.value} / 高 ${height.value}`,
   );
 }
 
@@ -776,12 +776,12 @@ function applyKeyEntryToBaseUrl(node) {
   if (String(base.value ?? "").trim() === entry.base_url) return;
   base.value = entry.base_url;
   node.setDirtyCanvas?.(true, true);
-  console.info(`[稿台] 已按 Key名称「${widget.value}」把接口地址同步为 ${entry.base_url}`);
+  console.info(`[CaiZidong视觉工场] 已按 Key名称「${widget.value}」把接口地址同步为 ${entry.base_url}`);
 }
 
 // v2.13.0：官方「边界框」编辑器会把接进来的底图 drawImage(图, 0, 0, 宽, 高) 直接铺满，
 // 比例不一致就拉变形（它没有适配方式这个概念）。这里在 2D 上下文的 drawImage 上挂一层：
-// 只有被认成「稿台版式框编辑器画布」的 canvas 才改画法，别的画布一律原样透传。
+// 只有被认成「CaiZidong视觉工场版式框编辑器画布」的 canvas 才改画法，别的画布一律原样透传。
 var tagEditorCanvases = () => {
   const shells = document.querySelectorAll('[data-testid="node-widget"]');
   for (const shell of shells) {
@@ -959,7 +959,7 @@ app.registerExtension({
             syncKeyNameOptions(node).then(() => applyKeyEntryToBaseUrl(node));
           }
         } catch (e) {
-          console.warn("[稿台] 初始化面板失败", e);
+          console.warn("[CaiZidong视觉工场] 初始化面板失败", e);
         }
       }, 0);
       return result;
@@ -972,12 +972,12 @@ app.registerExtension({
       try {
         legacySize = repairLegacyValues(this, info);
       } catch (e) {
-        console.warn("[稿台] 旧控件值修复失败", e);
+        console.warn("[CaiZidong视觉工场] 旧控件值修复失败", e);
       }
       try {
         insertPromptCountValue(this, info);
       } catch (e) {
-        console.warn("[稿台] 提示词框数量补值失败", e);
+        console.warn("[CaiZidong视觉工场] 提示词框数量补值失败", e);
       }
       const result = onConfigure?.apply(this, arguments);
       const node = this;
@@ -1015,7 +1015,7 @@ app.registerExtension({
         try {
           if (Array.isArray(options)) {
             options.push({
-              content: "刷新 Key 名称列表（稿台）",
+              content: "刷新 Key 名称列表（CaiZidong视觉工场）",
               callback: () => syncKeyNameOptions(this),
             });
           }
@@ -1048,6 +1048,6 @@ setTimeout(() => {
     installDrawImageHook();
     startCanvasWatchdog();
   } catch (e) {
-    console.warn("[稿台] 编辑器兜底初始化失败", e);
+    console.warn("[CaiZidong视觉工场] 编辑器兜底初始化失败", e);
   }
 }, 0);

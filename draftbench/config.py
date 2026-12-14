@@ -1,4 +1,4 @@
-"""稿台 配置对象。"""
+"""CaiZidong视觉工场 配置对象。"""
 
 from __future__ import annotations
 
@@ -376,7 +376,7 @@ DEFAULT_VIDEO_MODEL = "sora-2"
 # 模型清单可以放在自己的 json 里改（v2.17.0）。测试 / 多实例可以用环境变量指到别处。
 ENV_MODELS_FILE = "DRAFTBENCH_MODELS_FILE"
 _MODELS_TEMPLATE = {
-    "_说明": "稿台的模型候选清单：改这里不用动代码，改完重启 ComfyUI 生效。text / image / video 对应文本 / 图像 / 视频三类，删成空数组就只用内置默认。清单里没有的模型，在下拉里选「自定义…」手填即可。",
+    "_说明": "CaiZidong视觉工场的模型候选清单：改这里不用动代码，改完重启 ComfyUI 生效。text / image / video 对应文本 / 图像 / 视频三类，删成空数组就只用内置默认。清单里没有的模型，在下拉里选「自定义…」手填即可。",
     "text": TEXT_MODELS,
     "image": IMAGE_MODELS,
     "video": VIDEO_MODELS,

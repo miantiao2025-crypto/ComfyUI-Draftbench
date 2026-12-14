@@ -20,7 +20,7 @@ from ..draftbench.media import output_dir, pil_to_tensor, tensor_to_pil, unique_
 class DraftbenchLongImageNode:
     """N 连图 → 沿竖缝切分 → 纵向拼成一张长图。纯本地处理，不调接口。"""
 
-    CATEGORY = "稿台"
+    CATEGORY = "CaiZidong视觉工场"
     FUNCTION = "compose"
     NO_ADVANCED = True
     RETURN_TYPES = ("IMAGE", "STRING")
@@ -104,7 +104,7 @@ class DraftbenchLongImageNode:
         filename_prefix="draftbench/long",
     ):
         if image is None:
-            raise ValueError("没有输入图像：请把「稿台 图像生成」的 image 接过来")
+            raise ValueError("没有输入图像：请把「CaiZidong视觉工场 图像生成」的 image 接过来")
 
         batch = image.unsqueeze(0) if image.ndim == 3 else image
         columns = max(1, min(12, parse_int(columns, 4)))

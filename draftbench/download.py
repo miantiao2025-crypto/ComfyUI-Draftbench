@@ -1,6 +1,6 @@
 """把 output 目录里的文件通过浏览器下载下来（v1.5.14）。
 
-「稿台 设计稿导出」节点执行后会在 output 下写 .psd / .ai，这两个格式浏览器
+「CaiZidong视觉工场 设计稿导出」节点执行后会在 output 下写 .psd / .ai，这两个格式浏览器
 不会自己打开，`/view` 也不保证带下载头，所以单独开一条路由：
 
     GET /draftbench/download?filename=xxx.psd&subfolder=draftbench&type=output

@@ -58,7 +58,7 @@ class DraftbenchVideoNode:
     视频走 video / video_2…，音频走 audio / audio_2…。
     """
 
-    CATEGORY = "稿台"
+    CATEGORY = "CaiZidong视觉工场"
     FUNCTION = "generate"
     RETURN_TYPES = ("VIDEO", "STRING")
     RETURN_NAMES = ("视频", "文件路径")
@@ -156,14 +156,14 @@ class DraftbenchVideoNode:
                     "default": AUTO_UPLOAD_AUTO,
                     "tooltip": "接点里接的是本地视频 / 音频、模型又只收公网 URL 时，自动传到 COS 再拿地址（密钥读 ~/.draftbench/cos.json）",
                 }),
-                # ---- 以下为 v2.14.0 追加：接「稿台 画幅」，比例与清晰度跟着它走 ----
+                # ---- 以下为 v2.14.0 追加：接「CaiZidong视觉工场 画幅」，比例与清晰度跟着它走 ----
                 "aspect_in": ("STRING", {
                     "forceInput": True,
-                    "tooltip": "接「稿台 画幅」或「稿台 版式框」的「宽高比」输出（如 9:16）：接上后「宽高比」下拉被忽略并收起",
+                    "tooltip": "接「CaiZidong视觉工场 画幅」或「CaiZidong视觉工场 版式框」的「宽高比」输出（如 9:16）：接上后「宽高比」下拉被忽略并收起",
                 }),
                 "size_in": ("STRING", {
                     "forceInput": True,
-                    "tooltip": "接「稿台 画幅」的「视频清晰度」输出（480p / 720p / 1080p / 4k）：接上后「分辨率」下拉被忽略并收起",
+                    "tooltip": "接「CaiZidong视觉工场 画幅」的「视频清晰度」输出（480p / 720p / 1080p / 4k）：接上后「分辨率」下拉被忽略并收起",
                 }),
             },
         }
@@ -216,7 +216,7 @@ class DraftbenchVideoNode:
         # v2.16.0：生成节点填了模型就以它为准；留空才取配置节点上的视频模型
         model = pick_model(api_config, "video", model, DEFAULT_VIDEO_MODEL, log)
 
-        # v2.14.0：接了「稿台 画幅」就以它为准，面板上的宽高比 / 分辨率不再参与
+        # v2.14.0：接了「CaiZidong视觉工场 画幅」就以它为准，面板上的宽高比 / 分辨率不再参与
         bound_aspect = str(aspect_in or "").strip()
         if bound_aspect:
             if bound_aspect in ("16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "9:21", CUSTOM):
@@ -250,7 +250,7 @@ class DraftbenchVideoNode:
                 raise ValueError(
                     "prompt 不能为空：视频节点的「提示词」框是空的。\n"
                     "两种填法任选：① 直接在框里打字；② 右键这个框 →「将控件转为输入」"
-                    "（Convert widget to input），把「稿台 提示词」的 prompt 输出接过来。\n"
+                    "（Convert widget to input），把「CaiZidong视觉工场 提示词」的 prompt 输出接过来。\n"
                     "只接了参考视频也要写一句，例如「按参考视频的画面和运镜生成」。"
                 )
             data = self._submit_and_wait(
@@ -871,4 +871,4 @@ def _translate(msg: str) -> str:
 
 
 NODE_CLASS_MAPPINGS = {"DraftbenchVideo": DraftbenchVideoNode}
-NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchVideo": "稿台 视频生成 (Draftbench)"}
+NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchVideo": "CaiZidong视觉工场 视频生成"}

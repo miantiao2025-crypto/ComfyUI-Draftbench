@@ -106,7 +106,7 @@ def _merge_batch(tensors: list):
 class DraftbenchPromptNode:
     """提示词输入：@ 引用接入的图 / 视频 / 音频 / 文本 / 首帧 / 尾帧。"""
 
-    CATEGORY = "稿台"
+    CATEGORY = "CaiZidong视觉工场"
     FUNCTION = "compose"
     RETURN_TYPES = (
         "STRING", "IMAGE", "STRING", "STRING", "IMAGE", "IMAGE",
@@ -458,4 +458,4 @@ class DraftbenchPromptNode:
 
 
 NODE_CLASS_MAPPINGS = {"DraftbenchPrompt": DraftbenchPromptNode}
-NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchPrompt": "稿台 提示词 (Draftbench)"}
+NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchPrompt": "CaiZidong视觉工场 提示词"}

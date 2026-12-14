@@ -34,7 +34,7 @@ class DraftbenchImageNode:
     两种模式都支持用 endpoint 手动指定路径，应对不走标准路由的中转站。
     """
 
-    CATEGORY = "稿台"
+    CATEGORY = "CaiZidong视觉工场"
     FUNCTION = "generate"
     RETURN_TYPES = ("IMAGE", "STRING", "MASK")
     RETURN_NAMES = ("图像", "说明", "透明蒙版")
@@ -98,19 +98,19 @@ class DraftbenchImageNode:
                                "透明通道从「透明蒙版」输出，接给设计稿导出节点即可存 PSD / AI",
                 }),
                 "markup": ("IMAGE", {
-                    "tooltip": "版式标记图（接「稿台 版式框」的 markup）：与原图等大的透明 PNG，"
+                    "tooltip": "版式标记图（接「CaiZidong视觉工场 版式框」的 markup）：与原图等大的透明 PNG，"
                                "非透明处表示可编辑区域，按 markup 字段发给 gpt-image 系列；网关不认时会自动去掉重试",
                 }),
                 # v2.11.0：版式框的宽高比用它直接接进来（纯 STRING 接入点，不受下拉框转换限制）
                 "layout_ratio": ("STRING", {
                     "forceInput": True,
-                    "tooltip": "接「稿台 版式框」或「稿台 画幅」的「宽高比」输出（如 9:16）：接上后出图比例直接跟随它，"
+                    "tooltip": "接「CaiZidong视觉工场 版式框」或「CaiZidong视觉工场 画幅」的「宽高比」输出（如 9:16）：接上后出图比例直接跟随它，"
                                "「宽高比」下拉会被忽略并收起",
                 }),
                 # v2.14.0：画幅节点把图像分辨率也一并接进来
                 "resolution_in": ("FLOAT", {
                     "forceInput": True,
-                    "tooltip": "接「稿台 画幅」的「图像分辨率」输出（1.0 = 1024px 基准）：接上后「分辨率」按它算，"
+                    "tooltip": "接「CaiZidong视觉工场 画幅」的「图像分辨率」输出（1.0 = 1024px 基准）：接上后「分辨率」按它算，"
                                "面板上的数值会被忽略并收起",
                 }),
             },
@@ -649,4 +649,4 @@ def _guard(call):
 
 
 NODE_CLASS_MAPPINGS = {"DraftbenchImage": DraftbenchImageNode}
-NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchImage": "稿台 图像生成 (Draftbench)"}
+NODE_DISPLAY_NAME_MAPPINGS = {"DraftbenchImage": "CaiZidong视觉工场 图像生成"}

@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 
 from ..draftbench.compat import is_slim_model, remember_slim_model
-from ..draftbench.config import merge_json_override
+from ..draftbench.config import DEFAULT_TEXT_MODEL, merge_json_override, pick_model, remember_model
 from ..draftbench.http_api import APIError, log, new_session, request_json
 from ..draftbench.media import (
     frames_to_data_uris,
@@ -41,7 +41,7 @@ class DraftbenchTextNode:
             "required": {
                 "api_config": ("API_CONFIG",),
                 "prompt": ("STRING", {"default": "", "multiline": True, "dynamicPrompts": True}),
-                "model": ("STRING", {"default": "gpt-4o-mini", "multiline": False, "tooltip": "中转站看到的模型名，原样填写"}),
+                "model": ("STRING", {"default": "", "multiline": False, "tooltip": "留空 = 用配置节点上选的「文本模型」；这里填了就以这里为准"}),
             },
             "optional": {
                 "system_prompt": ("STRING", {"default": "", "multiline": True}),
@@ -93,6 +93,9 @@ class DraftbenchTextNode:
         text_prompt = (prompt or "").strip()
         if not text_prompt and image is None and video is None and not video_path:
             raise ValueError("prompt 为空，且没有连接任何图像 / 视频输入")
+
+        # v2.16.0：生成节点填了模型就以它为准；留空才取配置节点上的文本模型
+        model = pick_model(api_config, "text", model, DEFAULT_TEXT_MODEL, log)
 
         # 提示词里的 @图N / @视频N：先按实际接入数量规范化并校验
         image_count = 0
@@ -178,6 +181,9 @@ class DraftbenchTextNode:
         line = usage_line(resp.get("usage") if isinstance(resp, dict) else None, "文本")
         if line:
             log(line)
+
+        # v2.17.0：跑通了就把模型名记进下拉，下次不用手打
+        remember_model("text", payload.get("model"))
 
         return {"ui": {"text": [text]}, "result": (text,)}
 

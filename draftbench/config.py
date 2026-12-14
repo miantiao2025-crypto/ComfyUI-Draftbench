@@ -54,6 +54,9 @@ class APIConfig:
     proxy: str = ""
     extra_headers: Dict[str, str] = field(default_factory=dict)
     api_key_source: str = ""
+    # v2.16.0：配置节点上选的文本 / 图像 / 视频模型（键：text / image / video），
+    # 生成节点自己填了模型就以生成节点为准
+    models: Dict[str, str] = field(default_factory=dict)
 
     def url(self, path: str) -> str:
         """拼接完整 URL；已带协议头的 path 原样返回。"""
@@ -325,3 +328,211 @@ def merge_json_override(payload: Dict[str, Any], raw: str) -> Dict[str, Any]:
         raise ConfigError("extra_body 必须是 JSON 对象，例如 {\"watermark\": false}")
     payload.update(extra)
     return payload
+
+
+# ------------------------------------------------------------------ 模型选择（v2.16.0）
+# 配置节点上的三个下拉：文本 / 图像 / 视频。生成节点自己填了模型就以生成节点为准。
+# 网关的 /models 只返回它自己的两个代理模型名，拿不到真实清单，所以这里给一份常用清单，
+# 认不出名单里的模型就选「自定义…」手填。
+NO_MODEL = "（不指定）"
+CUSTOM_MODEL = "自定义…"
+
+TEXT_MODELS = [
+    "gpt-6-sol",
+    "gpt-5",
+    "gpt-5-mini",
+    "gpt-4o",
+    "gpt-4o-mini",
+    "claude-sonnet-4-5",
+    "gemini-2-5-pro",
+    "deepseek-v3-2",
+]
+IMAGE_MODELS = [
+    "gpt-image-2.6-flare",
+    "gpt-image-1",
+    "gpt-image-1-mini",
+    "doubao-seedream-4-0",
+    "seedream-3.0",
+    "qwen-image",
+    "dall-e-3",
+]
+VIDEO_MODELS = [
+    "doubao-seedance-2-5-flash-261115-r2v",
+    "doubao-seedance-2-0",
+    "sora-2",
+    "veo-3",
+    "kling-2-5",
+    "hailuo-02",
+]
+
+MODEL_KINDS = {"text": TEXT_MODELS, "image": IMAGE_MODELS, "video": VIDEO_MODELS}
+MODEL_KIND_LABELS = {"text": "文本模型", "image": "图像模型", "video": "视频模型"}
+
+# 两边都没指定时用的内置默认（与各节点原来的默认值保持一致，行为不变）
+DEFAULT_TEXT_MODEL = "gpt-4o-mini"
+DEFAULT_IMAGE_MODEL = "gpt-image-1"
+DEFAULT_VIDEO_MODEL = "sora-2"
+
+# 模型清单可以放在自己的 json 里改（v2.17.0）。测试 / 多实例可以用环境变量指到别处。
+ENV_MODELS_FILE = "DRAFTBENCH_MODELS_FILE"
+_MODELS_TEMPLATE = {
+    "_说明": "稿台的模型候选清单：改这里不用动代码，改完重启 ComfyUI 生效。text / image / video 对应文本 / 图像 / 视频三类，删成空数组就只用内置默认。清单里没有的模型，在下拉里选「自定义…」手填即可。",
+    "text": TEXT_MODELS,
+    "image": IMAGE_MODELS,
+    "video": VIDEO_MODELS,
+}
+# 用过的模型会自动记在这里，下次直接在候选里出现
+_USED_CACHE: Dict[str, Any] = {"path": "", "mtime": None, "data": {}}
+_MODELS_CACHE: Dict[str, Any] = {"path": "", "mtime": None, "data": {}}
+
+
+def models_file() -> str:
+    """模型清单文件路径（可在环境变量里改）。"""
+    explicit = os.environ.get(ENV_MODELS_FILE, "").strip()
+    if explicit:
+        return os.path.expanduser(explicit)
+    return os.path.join(os.path.expanduser("~"), ".draftbench", "models.json")
+
+
+def _used_file() -> str:
+    return os.path.join(os.path.dirname(models_file()), "models_used.json")
+
+
+def _read_json(path: str, cache: Dict[str, Any]) -> Dict[str, Any]:
+    """读 json，按 mtime 做缓存（节点每次创建都会问候选清单，别每次真读盘）。"""
+    try:
+        stat = os.stat(path)
+    except OSError:
+        cache.update({"path": path, "mtime": None, "data": {}})
+        return {}
+    if cache.get("path") == path and cache.get("mtime") == stat.st_mtime:
+        return cache.get("data") or {}
+    data: Dict[str, Any] = {}
+    try:
+        with open(path, "r", encoding="utf-8-sig") as handle:
+            loaded = json.load(handle)
+        if isinstance(loaded, dict):
+            data = loaded
+    except (OSError, ValueError):
+        data = {}
+    cache.update({"path": path, "mtime": stat.st_mtime, "data": data})
+    return data
+
+
+def _write_json(path: str, data: Dict[str, Any]) -> bool:
+    """原子写：先写临时文件再换名，写盘失败不抛（不能因为记个模型名把出图搞挂）。"""
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = f"{path}.tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        os.replace(tmp, path)
+        return True
+    except OSError:
+        return False
+
+
+def _kind_values(raw) -> list:
+    """从清单里取某一类的名字列表，过滤空值与非字符串。"""
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for item in raw:
+        text = str(item or "").strip()
+        if text and text not in out:
+            out.append(text)
+    return out
+
+
+def _catalog_kind(kind: str) -> list:
+    """用户清单里这一类的名字；文件不存在这项就用内置默认。"""
+    data = _read_json(models_file(), _MODELS_CACHE)
+    values = _kind_values(data.get(kind))
+    if kind == "text" and not values:
+        values = _kind_values(data.get("文本"))
+    elif kind == "image" and not values:
+        values = _kind_values(data.get("图像"))
+    elif kind == "video" and not values:
+        values = _kind_values(data.get("视频"))
+    return values or list(MODEL_KINDS.get(kind, []))
+
+
+def ensure_models_file() -> str:
+    """第一次用到时把默认清单落盘，方便直接打开改。"""
+    path = models_file()
+    if os.path.isfile(path):
+        return path
+    _write_json(path, _MODELS_TEMPLATE)
+    return path
+
+
+def used_models(kind: str) -> list:
+    """跑成功过的模型名（最近的在前）。"""
+    data = _read_json(_used_file(), _USED_CACHE)
+    return list(reversed(_kind_values(data.get(kind))))
+
+
+def remember_model(kind: str, name) -> bool:
+    """把跑成功的模型名记下来，下次直接出现在下拉里。同类超过 12 个就丢最老的。"""
+    text = str(name or "").strip()
+    if not text:
+        return False
+    path = _used_file()
+    data = _read_json(path, _USED_CACHE)
+    current = _kind_values(data.get(kind))
+    if text in current:
+        return False
+    current.append(text)
+    data[kind] = current[-12:]
+    if not _write_json(path, data):
+        return False
+    _USED_CACHE.update({"path": path, "mtime": None, "data": {}})
+    return True
+
+
+def model_options(kind: str) -> list:
+    """某个类别下拉的候选值：不指定 + 用过的 + 自己的清单 + 自定义。"""
+    ensure_models_file()
+    out = [NO_MODEL]
+    for name in used_models(kind) + _catalog_kind(kind):
+        if name not in out:
+            out.append(name)
+    out.append(CUSTOM_MODEL)
+    return out
+
+
+def resolve_model_choice(choice, custom: str = "") -> str:
+    """把下拉选中的项翻成真实模型名；「不指定」返回空串。"""
+    text = str(choice or "").strip()
+    if not text or text == NO_MODEL:
+        return ""
+    if text == CUSTOM_MODEL:
+        return str(custom or "").strip()
+    return text
+
+
+def pick_model(api_config, kind: str, own, fallback: str = "", log=None) -> str:
+    """决定这次请求用哪个模型。
+
+    顺序：生成节点自己填的 > 配置节点上选的 > 内置默认。
+    生成节点填了就一直用它，配置节点同类的选择不参与（只打一行日志说明被忽略）。
+    """
+    chosen = ""
+    models = getattr(api_config, "models", None) or {}
+    if isinstance(models, dict):
+        chosen = str(models.get(kind, "") or "").strip()
+
+    label = MODEL_KIND_LABELS.get(kind, kind)
+    own_text = str(own or "").strip()
+    if own_text:
+        if chosen and chosen != own_text and log:
+            log(f"模型取生成节点：{own_text}（配置节点的「{label}」{chosen} 已忽略）")
+        return own_text
+    if chosen:
+        if log:
+            log(f"模型取自配置节点「{label}」：{chosen}")
+        return chosen
+    if fallback and log:
+        log(f"没指定模型，按内置默认 {fallback}（配置节点上可一次性设好）")
+    return fallback

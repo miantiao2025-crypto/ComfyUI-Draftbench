@@ -24,6 +24,12 @@ const LABELS = {
     proxy: "代理地址",
     extra_headers: "附加请求头",
     advanced: "高级参数",
+    text_model: "文本模型",
+    image_model: "图像模型",
+    video_model: "视频模型",
+    text_model_custom: "自定义文本模型",
+    image_model_custom: "自定义图像模型",
+    video_model_custom: "自定义视频模型",
   },
   DraftbenchText: {
     api_config: "接口配置",
@@ -245,7 +251,20 @@ function anyMediaConnected(node, prefix) {
 const PROMPT_BOX_MAX = 10;
 const promptBoxName = (index) => (index <= 1 ? "prompt_in" : `prompt_in_${index}`);
 
+// v2.16.0：配置节点上三类模型的「下拉 → 自定义输入框」配对，选「自定义…」才露手填框
+const CUSTOM_MODEL = "自定义…";
+const MODEL_COMBO_PAIRS = [
+  ["text_model", "text_model_custom"],
+  ["image_model", "image_model_custom"],
+  ["video_model", "video_model_custom"],
+];
+
 const RULES = {
+  DraftbenchConfig(node, hidden, get) {
+    for (const [combo, custom] of MODEL_COMBO_PAIRS) {
+      if (String(get(combo) || "") !== CUSTOM_MODEL) hidden.add(custom);
+    }
+  },
   DraftbenchPrompt(node, hidden, get) {
     // 「提示词框数量」决定露出几个框，多出来的收起来（值还留着，调回来就恢复）
     // 数量 0 = 一个都不露（0 是合法值，别被 `|| 2` 兜掉）
@@ -843,7 +862,19 @@ var startCanvasWatchdog = () => {
       const type = node?.type;
       if (!type || !type.startsWith(PREFIX)) continue;
       try {
-        if (type === "DraftbenchLayout") {
+        if (type === "DraftbenchConfig") {
+          // v2.16.0：模型下拉切到 / 切离「自定义…」时，手填框要立刻跟着露 / 收
+          for (const [combo, custom] of MODEL_COMBO_PAIRS) {
+            const comboWidget = findWidget(node, combo);
+            const customWidget = findWidget(node, custom);
+            if (!comboWidget || !customWidget) continue;
+            const wantHidden = String(comboWidget.value || "") !== CUSTOM_MODEL;
+            if (!!customWidget.hidden !== wantHidden) {
+              applyVisibility(node);
+              break;
+            }
+          }
+        } else if (type === "DraftbenchLayout") {
           const pair = RATIO_PAIRS[String(findWidget(node, "size")?.value || "")];
           if (!pair) continue;
           const [wantW, wantH] = ratioPixels(pair[0], pair[1]);

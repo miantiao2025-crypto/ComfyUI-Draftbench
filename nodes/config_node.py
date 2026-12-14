@@ -2,7 +2,17 @@
 
 from __future__ import annotations
 
-from ..draftbench.config import DEFAULT_BASE_URL, NO_KEY_NAME, build_config, key_name_options
+from ..draftbench.config import (
+    CUSTOM_MODEL,
+    DEFAULT_BASE_URL,
+    MODEL_KIND_LABELS,
+    NO_KEY_NAME,
+    NO_MODEL,
+    build_config,
+    key_name_options,
+    model_options,
+    resolve_model_choice,
+)
 
 
 class DraftbenchConfigNode:
@@ -59,10 +69,58 @@ class DraftbenchConfigNode:
                     "default": NO_KEY_NAME,
                     "tooltip": "从密钥文件里选一条配置，接口地址与密钥一起生效；选了之后节点里的「接口地址」会被该条目覆盖",
                 }),
+                # v2.16.0：三个模型在这里一次选好，生成节点留空就用它；生成节点填了以生成节点为准
+                "text_model": ("COMBO", {
+                    "options": model_options("text"),
+                    "default": NO_MODEL,
+                    "tooltip": "文本节点留空「模型名」时用这个；文本节点自己填了就以文本节点为准",
+                }),
+                "image_model": ("COMBO", {
+                    "options": model_options("image"),
+                    "default": NO_MODEL,
+                    "tooltip": "图像节点留空「模型名」时用这个；图像节点自己填了就以图像节点为准",
+                }),
+                "video_model": ("COMBO", {
+                    "options": model_options("video"),
+                    "default": NO_MODEL,
+                    "tooltip": "视频节点留空「模型名」时用这个；视频节点自己填了就以视频节点为准",
+                }),
+                "text_model_custom": ("STRING", {
+                    "default": "",
+                    "multiline": False,
+                    "tooltip": "文本模型选「自定义…」时手填模型名，例如 gpt-6-sol",
+                }),
+                "image_model_custom": ("STRING", {
+                    "default": "",
+                    "multiline": False,
+                    "tooltip": "图像模型选「自定义…」时手填模型名，例如 gpt-image-2.6-flare",
+                }),
+                "video_model_custom": ("STRING", {
+                    "default": "",
+                    "multiline": False,
+                    "tooltip": "视频模型选「自定义…」时手填模型名，例如 doubao-seedance-2-5-flash-261115-r2v",
+                }),
             },
         }
 
-    def build(self, base_url, api_key="", timeout=120, max_retries=2, proxy="", extra_headers="{}", advanced=False, api_key_file="", key_name=NO_KEY_NAME):
+    def build(
+        self,
+        base_url,
+        api_key="",
+        timeout=120,
+        max_retries=2,
+        proxy="",
+        extra_headers="{}",
+        advanced=False,
+        api_key_file="",
+        key_name=NO_KEY_NAME,
+        text_model=NO_MODEL,
+        image_model=NO_MODEL,
+        video_model=NO_MODEL,
+        text_model_custom="",
+        image_model_custom="",
+        video_model_custom="",
+    ):
         cfg = build_config(
             base_url=base_url,
             api_key=api_key,
@@ -73,6 +131,13 @@ class DraftbenchConfigNode:
             key_file=api_key_file,
             key_name=key_name,
         )
+        # v2.16.0：把三个模型挂到配置对象上，生成节点留空时取用
+        picked = {
+            "text": resolve_model_choice(text_model, text_model_custom),
+            "image": resolve_model_choice(image_model, image_model_custom),
+            "video": resolve_model_choice(video_model, video_model_custom),
+        }
+        cfg.models = {k: v for k, v in picked.items() if v}
         masked = f"{cfg.api_key[:4]}***{cfg.api_key[-4:]}" if len(cfg.api_key) > 8 else ("已设置" if cfg.api_key else "未设置")
         source = cfg.api_key_source or "未找到"
         print(
@@ -93,6 +158,9 @@ class DraftbenchConfigNode:
                 "或在启动 ComfyUI 前设置环境变量 COMFY_API_KEY。",
                 flush=True,
             )
+        if cfg.models:
+            summary = "、".join(f"{MODEL_KIND_LABELS[k]} {v}" for k, v in cfg.models.items())
+            print(f"[稿台] 模型预设：{summary}（生成节点自己填了模型时以生成节点为准）", flush=True)
         return (cfg,)
 
 

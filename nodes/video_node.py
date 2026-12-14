@@ -9,7 +9,7 @@ import re
 import time
 from typing import Any
 
-from ..draftbench.config import merge_json_override
+from ..draftbench.config import DEFAULT_VIDEO_MODEL, merge_json_override, pick_model, remember_model
 from ..draftbench.cos import CosError, ensure_object
 from ..draftbench.http_api import APIError, download_bytes, log, new_session, request_json
 from ..draftbench.media import (
@@ -72,7 +72,7 @@ class DraftbenchVideoNode:
             "required": {
                 "api_config": ("API_CONFIG",),
                 "prompt": ("STRING", {"default": "", "multiline": True, "dynamicPrompts": True}),
-                "model": ("STRING", {"default": "sora-2", "multiline": False, "tooltip": "如 sora-2 / veo-3 / doubao-seedance-2-0"}),
+                "model": ("STRING", {"default": "", "multiline": False, "tooltip": "留空 = 用配置节点上选的「视频模型」；这里填了就以这里为准（如 doubao-seedance-2-5-flash-261115-r2v / sora-2）"}),
             },
             "optional": {
                 # ---- 媒体输入（多路动态） ----
@@ -213,6 +213,9 @@ class DraftbenchVideoNode:
         size_in="",
         **kwargs,  # 动态接出来的 image_2 / video_2 / audio_2 … 都从这里进来
     ):
+        # v2.16.0：生成节点填了模型就以它为准；留空才取配置节点上的视频模型
+        model = pick_model(api_config, "video", model, DEFAULT_VIDEO_MODEL, log)
+
         # v2.14.0：接了「稿台 画幅」就以它为准，面板上的宽高比 / 分辨率不再参与
         bound_aspect = str(aspect_in or "").strip()
         if bound_aspect:
@@ -290,6 +293,8 @@ class DraftbenchVideoNode:
         subdir, stem = os.path.split(prefix)
         path = save_bytes(data, prefix=stem or "video", subdir=subdir, ext=".mp4")
         log(f"视频已保存：{path}（{len(data) / 1024 / 1024:.2f} MB）")
+        # v2.17.0：跑通了就把模型名记进下拉，下次不用手打
+        remember_model("video", model)
 
         ui = {}
         try:

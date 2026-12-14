@@ -11,7 +11,7 @@ from typing import Any
 import torch
 
 from ..draftbench.compat import is_slim_model, prefers_json_upload, remember_json_upload, remember_slim_model
-from ..draftbench.config import merge_json_override
+from ..draftbench.config import DEFAULT_IMAGE_MODEL, merge_json_override, pick_model, remember_model
 from ..draftbench.http_api import APIError, download_bytes, log, new_session, request_json, request_multipart
 from ..draftbench.media import (
     bytes_to_tensor,
@@ -48,7 +48,7 @@ class DraftbenchImageNode:
             "required": {
                 "api_config": ("API_CONFIG",),
                 "prompt": ("STRING", {"default": "", "multiline": True, "dynamicPrompts": True}),
-                "model": ("STRING", {"default": "gpt-image-1", "multiline": False, "tooltip": "如 seedream-3.0 / qwen-image / dall-e-3"}),
+                "model": ("STRING", {"default": "", "multiline": False, "tooltip": "留空 = 用配置节点上选的「图像模型」；这里填了就以这里为准（如 gpt-image-2.6-flare / seedream-3.0）"}),
             },
             "optional": {
                 "image": ("IMAGE", {"tooltip": "可选参考图；接上一张后会自动长出下一个图像接入点，可叠多张"}),
@@ -202,7 +202,8 @@ class DraftbenchImageNode:
                 pass
         session = new_session(api_config)
 
-        model_name = (model or "").strip()
+        # v2.16.0：生成节点填了模型就以它为准；留空才取配置节点上的图像模型
+        model_name = pick_model(api_config, "image", model, DEFAULT_IMAGE_MODEL, log)
 
         # 版式标记图：gpt-image 系列认 markup 字段（与原图等大的透明 PNG，
         # 非透明处 = 可编辑区域）。只走 JSON + base64，multipart 里塞不进去。
@@ -417,6 +418,8 @@ class DraftbenchImageNode:
 
         info = "\n".join(urls) if urls else f"共 {len(blobs)} 张（base64 直返）"
         log(f"出图完成：{out.shape[0]} 张，{out.shape[2]}x{out.shape[1]}")
+        # v2.17.0：跑通了就把模型名记进下拉，下次不用手打
+        remember_model("image", model_name)
         ui = {"images": save_preview_ui(out)}
         return {"ui": ui, "result": (out, info, mask_out)}
 

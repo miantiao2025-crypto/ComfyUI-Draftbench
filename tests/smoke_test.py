@@ -1910,6 +1910,84 @@ def check_naming(pkg):
     print(f"  [ok] 命名统一：{len(pkg.NODE_CLASS_MAPPINGS)} 个节点的输入输出全中文")
 
 
+def check_model_presets(pkg):
+    """v2.16.0 配置节点的模型预设：生成节点优先，留空才吃配置，都没有用内置默认。"""
+    from comfy_draftbench.draftbench.config import (
+        CUSTOM_MODEL,
+        DEFAULT_IMAGE_MODEL,
+        NO_MODEL,
+        pick_model,
+        resolve_model_choice,
+    )
+
+    logs = []
+    cfg = pkg.NODE_CLASS_MAPPINGS["DraftbenchConfig"]()
+    built = cfg.build(
+        base_url="https://gw.example.com/v1",
+        api_key="sk-test-1234567890",
+        image_model="gpt-image-2.6-flare",
+        video_model=CUSTOM_MODEL,
+        video_model_custom="doubao-seedance-2-5-flash-261115-r2v",
+    )[0]
+    assert built.models.get("image") == "gpt-image-2.6-flare", built.models
+    assert built.models.get("video") == "doubao-seedance-2-5-flash-261115-r2v", built.models
+    assert "text" not in built.models, built.models
+
+    # 生成节点留空 → 取配置节点
+    assert pick_model(built, "image", "", DEFAULT_IMAGE_MODEL, logs.append) == "gpt-image-2.6-flare"
+    assert logs and "配置节点" in logs[-1], logs
+    # 生成节点填了 → 以生成节点为准
+    assert pick_model(built, "image", "seedream-3.0", DEFAULT_IMAGE_MODEL, logs.append) == "seedream-3.0"
+    assert "已忽略" in logs[-1], logs
+    # 两边都没填 → 内置默认
+    assert pick_model(built, "text", "", "gpt-4o-mini", logs.append) == "gpt-4o-mini"
+    # 不指定 / 自定义
+    assert resolve_model_choice(NO_MODEL, "x") == ""
+    assert resolve_model_choice(CUSTOM_MODEL, " qwen-image ") == "qwen-image"
+    print("  [ok] 模型预设：生成节点 > 配置节点 > 内置默认，冲突时以生成节点为准")
+
+
+def check_model_catalog():
+    """v2.17.0 模型清单可自己维护 + 跑成功的模型自动进下拉。"""
+    import json
+    import shutil
+    import tempfile
+
+    from comfy_draftbench.draftbench import config as cfgmod
+
+    tmp = tempfile.mkdtemp(prefix="dbmodels")
+    path = os.path.join(tmp, "models.json")
+    os.environ[cfgmod.ENV_MODELS_FILE] = path
+    try:
+        opts = cfgmod.model_options("image")
+        assert os.path.isfile(path), "第一次用到时应把默认清单落盘，方便直接改"
+        assert opts[0] == cfgmod.NO_MODEL and opts[-1] == cfgmod.CUSTOM_MODEL, opts
+        assert "gpt-image-2.6-flare" in opts, opts
+
+        # 换成自己的清单：这一类就只认清单里的（内置默认不再出现）
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump({"image": ["my-model-a", " my-model-a ", ""]}, handle, ensure_ascii=False)
+        cfgmod._MODELS_CACHE.update({"path": "", "mtime": None, "data": {}})
+        opts = cfgmod.model_options("image")
+        assert "my-model-a" in opts, opts
+        assert opts.count("my-model-a") == 1, f"重名要合并：{opts}"
+        assert "gpt-image-2.6-flare" not in opts, opts
+
+        # 别的类别没写这两类，仍用内置默认
+        assert "gpt-6-sol" in cfgmod.model_options("text"), "没配的类别要保留内置清单"
+
+        # 跑成功的模型自动记住，排在清单前面
+        assert cfgmod.remember_model("image", "my-model-b") is True
+        assert cfgmod.remember_model("image", "my-model-b") is False, "同一个模型不用记两次"
+        opts = cfgmod.model_options("image")
+        assert opts[1] == "my-model-b", opts
+        assert "my-model-a" in opts, opts
+    finally:
+        os.environ.pop(cfgmod.ENV_MODELS_FILE, None)
+        shutil.rmtree(tmp, ignore_errors=True)
+    print("  [ok] 模型清单：可自己改 json、跑成功的自动进下拉")
+
+
 def main():
     if len(sys.argv) > 1:
         sys.path.insert(0, sys.argv[1])
@@ -1922,6 +2000,8 @@ def main():
     print("[2/4] 节点 schema")
     check_schema(pkg)
     check_naming(pkg)
+    check_model_presets(pkg)
+    check_model_catalog()
     check_multi_image(pkg)
     check_prompt_node(pkg)
     check_mentions(pkg)

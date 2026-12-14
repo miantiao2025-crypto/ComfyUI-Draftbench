@@ -1,7 +1,7 @@
 """ComfyUI-Draftbench
 
 一组通过 OpenAI 兼容接口调用外部模型的节点：
-1. 稿台 配置
+1. 稿台 配置（接口 / 密钥 / 文本·图像·视频模型）
 2. 文本生成（可选图像 / 视频输入）
 3. 图像生成（可选参考图，多图动态接入）
 4. 视频生成（多图含首尾帧 / 多视频 / 多音频，动态接入）
@@ -17,7 +17,7 @@
 
 from .nodes import NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS
 
-__version__ = "2.15.0"
+__version__ = "2.17.0"
 
 # 前端扩展：中文控件名 + 按模式折叠无关参数
 WEB_DIRECTORY = "./web"

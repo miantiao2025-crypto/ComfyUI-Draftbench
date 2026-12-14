@@ -21,6 +21,9 @@ TAIL_ALLOWED |= {"prompt_in"} | {f"prompt_in_{i}" for i in range(2, 11)}
 
 # v2.14.0 起画幅节点把分辨率 / 清晰度也以纯接入点追加到图像与视频节点末尾
 TAIL_ALLOWED |= {"resolution_in", "aspect_in", "size_in"}
+# v2.16.0 起配置节点在末尾追加三类模型选择 + 三个自定义模型框
+TAIL_ALLOWED |= {"text_model", "image_model", "video_model",
+                 "text_model_custom", "image_model_custom", "video_model_custom"}
 
 ok = True
 for name, cls in mod.NODE_CLASS_MAPPINGS.items():

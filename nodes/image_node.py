@@ -37,7 +37,7 @@ class DraftbenchImageNode:
     CATEGORY = "稿台"
     FUNCTION = "generate"
     RETURN_TYPES = ("IMAGE", "STRING", "MASK")
-    RETURN_NAMES = ("image", "info", "mask")
+    RETURN_NAMES = ("图像", "说明", "透明蒙版")
     DESCRIPTION = "调用生图模型出图，可传入参考图做图生图；开了透明背景会多出一路透明蒙版。"
 
     @classmethod
@@ -104,8 +104,14 @@ class DraftbenchImageNode:
                 # v2.11.0：版式框的宽高比用它直接接进来（纯 STRING 接入点，不受下拉框转换限制）
                 "layout_ratio": ("STRING", {
                     "forceInput": True,
-                    "tooltip": "接「稿台 版式框」的「宽高比」输出（如 9:16）：接上后出图比例直接跟随版式框，"
+                    "tooltip": "接「稿台 版式框」或「稿台 画幅」的「宽高比」输出（如 9:16）：接上后出图比例直接跟随它，"
                                "「宽高比」下拉会被忽略并收起",
+                }),
+                # v2.14.0：画幅节点把图像分辨率也一并接进来
+                "resolution_in": ("FLOAT", {
+                    "forceInput": True,
+                    "tooltip": "接「稿台 画幅」的「图像分辨率」输出（1.0 = 1024px 基准）：接上后「分辨率」按它算，"
+                               "面板上的数值会被忽略并收起",
                 }),
             },
         }
@@ -136,6 +142,7 @@ class DraftbenchImageNode:
         transparent=False,
         markup=None,
         layout_ratio="",
+        resolution_in=0.0,
         **kwargs,
     ):
         text_prompt = (prompt or "").strip()
@@ -152,6 +159,12 @@ class DraftbenchImageNode:
         # 提示词里的 @图N：按实际接入张数规范化并校验
         ref_count = int(image.shape[0]) if (image is not None and hasattr(image, "shape")) else 0
         text_prompt = resolve_with_log(text_prompt, {"图": ref_count}, log)
+
+        # v2.14.0：画幅节点接进来时，分辨率以它为准（1.0 = 1024px 基准）
+        bound_res = float(resolution_in or 0.0)
+        if bound_res > 0 and abs(bound_res - float(resolution or 1.0)) > 1e-6:
+            log(f"分辨率跟随画幅节点：{bound_res:g}K（面板上的 {float(resolution or 1.0):g}K 已忽略）")
+            resolution = bound_res
 
         final_size = resolve_size(size, resolution, custom_size, custom_width, custom_height)
         # v2.11.0：版式框把宽高比接进来时，以版式框为准，下拉框的值不再参与

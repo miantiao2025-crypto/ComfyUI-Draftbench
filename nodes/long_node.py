@@ -24,7 +24,7 @@ class DraftbenchLongImageNode:
     FUNCTION = "compose"
     NO_ADVANCED = True
     RETURN_TYPES = ("IMAGE", "STRING")
-    RETURN_NAMES = ("long_image", "info")
+    RETURN_NAMES = ("长图", "说明")
     # 进来的是单张 N 连图就走「切分 + 竖拼」；进来是批次（多张独立图）时
     # 把每张都切开、面板按顺序累加，再统一竖拼——相当于顺带支持「多张竖拼」。
     DESCRIPTION = (

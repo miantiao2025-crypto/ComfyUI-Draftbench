@@ -65,6 +65,39 @@ def check_schema(pkg):
         "generate 没有接住 layout_ratio"
     print("  [ok] 版式框宽高比接入点（STRING · forceInput → generate）")
 
+    # v2.14.0：画幅节点的分辨率 / 清晰度也走纯接入点
+    optional = pkg.NODE_CLASS_MAPPINGS["DraftbenchImage"].INPUT_TYPES()["optional"]
+    res_spec = optional["resolution_in"]
+    assert res_spec[0] == "FLOAT" and res_spec[1].get("forceInput") is True, "resolution_in 必须是 forceInput 的 FLOAT 接入点"
+    assert "resolution_in" in inspect.signature(pkg.NODE_CLASS_MAPPINGS["DraftbenchImage"].generate).parameters, \
+        "图像节点 generate 没有接住 resolution_in"
+
+    video_optional = pkg.NODE_CLASS_MAPPINGS["DraftbenchVideo"].INPUT_TYPES()["optional"]
+    for key, want in (("aspect_in", "STRING"), ("size_in", "STRING")):
+        spec = video_optional[key]
+        assert spec[0] == want and spec[1].get("forceInput") is True, f"{key} 必须是 forceInput 的 {want} 接入点"
+        assert key in inspect.signature(pkg.NODE_CLASS_MAPPINGS["DraftbenchVideo"].generate).parameters, \
+            f"视频节点 generate 没有接住 {key}"
+
+    # 画幅节点：一个比例 + 两套分辨率，输出的尺寸要和对应用户节点算得一样
+    ratio_node = pkg.NODE_CLASS_MAPPINGS["DraftbenchRatio"]()
+    ratio_schema = pkg.NODE_CLASS_MAPPINGS["DraftbenchRatio"].INPUT_TYPES()
+    assert "ratio" in ratio_schema["required"], ratio_schema
+    assert "image_resolution" in ratio_schema["optional"] and "video_resolution" in ratio_schema["optional"], ratio_schema
+    out = ratio_node.build(ratio="9:16", image_resolution="1K", video_resolution="720p")
+    assert out["result"][0] == "9:16" and abs(out["result"][1] - 1.0) < 1e-9 and out["result"][2] == "720p", out["result"]
+    assert "768x1360" in out["result"][3], out["result"][3]
+    assert "720x1280" in out["result"][3], out["result"][3]
+    bigger = ratio_node.build(ratio="16:9", image_resolution="2K", video_resolution="1080p")["result"]
+    assert abs(bigger[1] - 2.0) < 1e-9 and bigger[2] == "1080p", bigger
+    assert "1080p" in bigger[3] or "1920x1080" in bigger[3], bigger[3]
+    try:
+        ratio_node.build(ratio="8:5")
+        raise AssertionError("认不出的比例应当报错")
+    except ValueError:
+        pass
+    print("  [ok] 画幅节点（比例共用 · 图像分辨率与视频清晰度分开 · 尺寸预览对齐两边节点）")
+
 
 def check_config():
     from comfy_draftbench.draftbench.config import ConfigError, build_config
@@ -983,9 +1016,10 @@ def check_layout_mentions(pkg):
     node = cls()
     schema = cls.INPUT_TYPES()
     assert "image" in schema.get("optional", {}), "版式框要能接素材图"
-    assert cls.RETURN_NAMES.index("images") == 5 and cls.RETURN_TYPES[5] == "IMAGE", cls.RETURN_TYPES
-    # v2.10.1：末尾追加「宽高比」，接给图像节点
-    assert cls.RETURN_NAMES[-1] == "ratio" and cls.RETURN_TYPES[-1] == "STRING", cls.RETURN_TYPES
+    # v2.15.0：输出名统一中文，按槽位号断言（名字变了但顺序不许动）
+    assert cls.RETURN_NAMES[5] == "素材透传" and cls.RETURN_TYPES[5] == "IMAGE", cls.RETURN_TYPES
+    # v2.10.1：末尾是「宽高比」，接给图像节点
+    assert cls.RETURN_NAMES[-1] == "宽高比" and cls.RETURN_TYPES[-1] == "STRING", cls.RETURN_TYPES
     assert "size" in schema.get("optional", {}) and "resolution" in schema.get("optional", {}), schema["optional"].keys()
 
     boxes = [{"x": 0, "y": 0, "width": 512, "height": 512, "metadata": {"type": "obj", "desc": "主视觉"}}]
@@ -1833,6 +1867,49 @@ def torch_to_pil(tensor):
     return tensor_to_pil(tensor)
 
 
+def check_naming(pkg):
+    """v2.15.0 命名统一：输出名全中文（只允许数字），输入控件的显示名也全中文。"""
+    web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "draftbench.js")
+    with open(web, encoding="utf-8") as handle:
+        js = handle.read()
+
+    latin = [ch for ch in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"]
+
+    def block(node_name):
+        # 取出 LABELS 里某个节点的映射块（缩进两级，遇 "}," 结束）
+        start = js.find(f"  {node_name}: {{")
+        assert start >= 0, f"LABELS 里没有 {node_name} 这一块"
+        end = js.find("\n  },", start)
+        assert end > start, f"LABELS 里 {node_name} 这一块没闭合"
+        return js[start:end]
+
+    for name, cls in pkg.NODE_CLASS_MAPPINGS.items():
+        for out in getattr(cls, "RETURN_NAMES", ()):
+            bad = [ch for ch in out if ch in latin]
+            assert not bad, f"{name} 的输出名「{out}」还夹着英文"
+        schema = cls.INPUT_TYPES()
+        keys = []
+        for grp in ("required", "optional"):
+            for key, spec in schema.get(grp, {}).items():
+                opts = spec[1] if len(spec) > 1 and isinstance(spec[1], dict) else {}
+                # 隐藏控件没有面板标签，不需要中文名
+                if opts.get("hidden") or key.startswith("_"):
+                    continue
+                keys.append(key)
+        text = block(name)
+        missing = [k for k in keys if f'{k}:' not in text]
+        assert not missing, f"{name} 这些控件没有中文名，面板上会露英文：{missing}"
+        for key in keys:
+            line = text[text.index(f"  {key}:") if f"  {key}:" in text else text.index(f"{key}:") :].splitlines()[0]
+            value = line.split(":", 1)[1].strip().rstrip(",").strip().strip('"')
+            # 文件格式名（PSD / AI）和括号里的单位（px / 秒 / K / %）不算中英混排
+            head = value.split("(")[0]
+            if head in ("保存 PSD", "保存 AI"):
+                continue
+            assert not [ch for ch in head if ch in latin], f"{name}.{key} 的中文名「{value}」夹着英文"
+    print(f"  [ok] 命名统一：{len(pkg.NODE_CLASS_MAPPINGS)} 个节点的输入输出全中文")
+
+
 def main():
     if len(sys.argv) > 1:
         sys.path.insert(0, sys.argv[1])
@@ -1844,6 +1921,7 @@ def main():
 
     print("[2/4] 节点 schema")
     check_schema(pkg)
+    check_naming(pkg)
     check_multi_image(pkg)
     check_prompt_node(pkg)
     check_mentions(pkg)

@@ -62,7 +62,7 @@ class DraftbenchUploadNode:
     FUNCTION = "upload"
     NO_ADVANCED = True
     RETURN_TYPES = ("STRING", "STRING")
-    RETURN_NAMES = ("url", "report")
+    RETURN_NAMES = ("公网地址", "上传说明")
     DESCRIPTION = (
         "把图 / 视频 / 音频上传到腾讯云 COS，输出公网 URL（可直接填进视频节点的 video_urls）。"
         "密钥优先级：节点控件 > ~/.draftbench/cos.json > 环境变量。"

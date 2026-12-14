@@ -27,7 +27,7 @@ class DraftbenchPreviewNode:
     # 同时保证上游断开时它仍然被执行、把缓存吐出来。
     OUTPUT_NODE = True
     RETURN_TYPES = ("STRING", "IMAGE", "STRING")
-    RETURN_NAMES = ("text", "images", "status")
+    RETURN_NAMES = ("文本", "图像", "状态")
     DESCRIPTION = (
         "接收文本 / 图像，缓存后原样输出。开了「保留上次内容」时，即使上游断开或没执行，"
         "也会继续输出上一次收到的内容，方便把生成结果先存住再往下接。"

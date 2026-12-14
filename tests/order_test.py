@@ -19,6 +19,9 @@ TAIL_ALLOWED |= {"layout_ratio"}
 # v2.6.0 起提示词节点在 advanced 之后追加补充提示词框（prompt_in / prompt_in_2 … prompt_in_10）
 TAIL_ALLOWED |= {"prompt_in"} | {f"prompt_in_{i}" for i in range(2, 11)}
 
+# v2.14.0 起画幅节点把分辨率 / 清晰度也以纯接入点追加到图像与视频节点末尾
+TAIL_ALLOWED |= {"resolution_in", "aspect_in", "size_in"}
+
 ok = True
 for name, cls in mod.NODE_CLASS_MAPPINGS.items():
     if getattr(cls, "NO_ADVANCED", False):

@@ -113,7 +113,7 @@ class DraftbenchPromptNode:
         "IMAGE", "IMAGE", "IMAGE", "IMAGE",
     )
     RETURN_NAMES = (
-        "prompt", "images", "report", "manifest", "first_frame", "last_frame",
+        "提示词", "素材图", "引用报告", "素材清单", "首帧", "尾帧",
         "图1", "图2", "图3", "图4",
     )
     DESCRIPTION = (

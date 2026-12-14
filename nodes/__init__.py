@@ -10,6 +10,7 @@ from .llm_node import DraftbenchTextNode
 from .long_node import DraftbenchLongImageNode
 from .prompt_node import DraftbenchPromptNode
 from .preview_node import DraftbenchPreviewNode
+from .ratio_node import DraftbenchRatioNode
 from .upload_node import DraftbenchUploadNode
 from .video_node import DraftbenchVideoNode
 
@@ -26,6 +27,7 @@ NODE_CLASS_MAPPINGS = {
     "DraftbenchComposite": DraftbenchCompositeNode,
     "DraftbenchGrid": DraftbenchGridNode,
     "DraftbenchUpload": DraftbenchUploadNode,
+    "DraftbenchRatio": DraftbenchRatioNode,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -41,6 +43,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "DraftbenchComposite": "稿台 排版合成 (Draftbench)",
     "DraftbenchGrid": "稿台 宫格拼图 (Draftbench)",
     "DraftbenchUpload": "稿台 上传·媒体转URL (Draftbench)",
+    "DraftbenchRatio": "稿台 画幅 (Draftbench)",
 }
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]

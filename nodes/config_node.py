@@ -13,7 +13,7 @@ class DraftbenchConfigNode:
     CATEGORY = "稿台"
     FUNCTION = "build"
     RETURN_TYPES = ("API_CONFIG",)
-    RETURN_NAMES = ("api_config",)
+    RETURN_NAMES = ("接口配置",)
     DESCRIPTION = "配置 OpenAI 兼容接口的地址与密钥，供文本 / 图像 / 视频节点复用。"
 
     @classmethod

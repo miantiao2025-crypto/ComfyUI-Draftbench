@@ -77,7 +77,7 @@ class DraftbenchGridNode:
     FUNCTION = "build"
     NO_ADVANCED = True
     RETURN_TYPES = ("IMAGE", "STRING")
-    RETURN_NAMES = ("grid", "info")
+    RETURN_NAMES = ("宫格图", "说明")
     DESCRIPTION = "把多张图自动排成宫格，只按最长边定输出分辨率，空白处保持透明。"
 
     @classmethod

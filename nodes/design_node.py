@@ -53,7 +53,7 @@ class DraftbenchExportNode:
     OUTPUT_NODE = True
     NO_ADVANCED = True
     RETURN_TYPES = ("STRING",)
-    RETURN_NAMES = ("paths",)
+    RETURN_NAMES = ("导出路径",)
     DESCRIPTION = (
         "把图像（配合透明蒙版）保存为 Photoshop 的 .psd 和 Illustrator 的 .ai，两者都保留透明通道。"
         "把「稿台 排版合成」的「分层数据」接进来，导出的就是真图层：底图一层、每个素材各一层。"

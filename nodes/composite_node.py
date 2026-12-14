@@ -99,7 +99,7 @@ class DraftbenchCompositeNode:
     FUNCTION = "compose"
     NO_ADVANCED = True
     RETURN_TYPES = ("IMAGE", "STRING", "STRING")
-    RETURN_NAMES = ("composite", "info", "layers")
+    RETURN_NAMES = ("合成图", "说明", "分层数据")
     DESCRIPTION = (
         "把素材图按「稿台 版式框」的坐标贴到底图上：版式负责留位、素材负责保真。"
         "支持多路素材、铺满/完整装入、九宫格对齐、内边距、圆角。"

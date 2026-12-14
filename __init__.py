@@ -12,11 +12,12 @@
 9. 版式框：画布上框位置 → `<bbox>` 提示词 + 等大透明标记图（markup）
 10. 排版合成：把素材按版式坐标贴到底图上，可导出分层设计稿
 11. 宫格拼图：多张图自动排成 N 宫格，只按最长边定分辨率，透明处可铺底色
+12. 画幅：一个宽高比 + 图像分辨率 / 视频清晰度，统一喂给图像与视频节点
 """
 
 from .nodes import NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS
 
-__version__ = "2.13.1"
+__version__ = "2.15.0"
 
 # 前端扩展：中文控件名 + 按模式折叠无关参数
 WEB_DIRECTORY = "./web"

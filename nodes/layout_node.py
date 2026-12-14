@@ -137,7 +137,7 @@ class DraftbenchLayoutNode:
     FUNCTION = "build"
     NO_ADVANCED = True  # 没有「高级参数」分组
     RETURN_TYPES = ("STRING", "IMAGE", "MASK", "STRING", "IMAGE", "IMAGE", "STRING")
-    RETURN_NAMES = ("prompt", "markup", "mask", "layout", "preview", "images", "ratio")
+    RETURN_NAMES = ("提示词", "标记图", "透明蒙版", "版式坐标", "预览", "素材透传", "宽高比")
     DESCRIPTION = (
         "在画布上框出位置，输出带 <bbox> 标记的提示词（Seedream）和等大透明标记图（gpt-image 的 markup），"
         "让 API 模型也能按版式精准生成。画布用宽高比定形，接底图时底图按比例自适应填充；"

@@ -18,7 +18,7 @@ const LABELS = {
     base_url: "接口地址",
     api_key: "密钥",
     api_key_file: "密钥文件",
-    key_name: "Key名称",
+    key_name: "密钥名称",
     timeout: "超时(秒)",
     max_retries: "重试次数",
     proxy: "代理地址",
@@ -26,27 +26,35 @@ const LABELS = {
     advanced: "高级参数",
   },
   DraftbenchText: {
+    api_config: "接口配置",
     prompt: "提示词",
     model: "模型名",
     system_prompt: "系统提示词",
+    image: "参考图",
+    video: "视频",
+    video_path: "视频路径",
     video_mode: "视频送入方式",
     temperature: "温度",
     max_frames: "抽帧数量",
     frame_max_side: "抽帧边长",
     image_detail: "图像精度",
-    top_p: "top_p",
+    top_p: "核采样",
     max_tokens: "最大输出长度",
     seed: "种子",
     extra_body: "额外字段",
     advanced: "高级参数",
   },
   DraftbenchPreview: {
+    text: "文本",
+    image: "图像",
     keep_last: "保留上次内容",
     clear_cache: "清空缓存",
   },
   DraftbenchImage: {
+    api_config: "接口配置",
     prompt: "提示词",
     model: "模型名",
+    image: "参考图",
     negative_prompt: "反向提示词",
     size: "宽高比",
     resolution: "分辨率(K)",
@@ -60,15 +68,20 @@ const LABELS = {
     extra_body: "额外字段",
     advanced: "高级参数",
     transparent: "透明背景",
+    markup: "标记图",
     layout_ratio: "宽高比·版式框",
+    resolution_in: "分辨率·画幅",
   },
   DraftbenchExport: {
+    image: "图像",
     filename_prefix: "保存路径",
     mask: "透明蒙版",
     save_psd: "保存 PSD",
     save_ai: "保存 AI",
+    layers: "分层数据",
   },
   DraftbenchLongImage: {
+    image: "图像",
     columns: "列数",
     tolerance: "分界容差",
     trim_top: "顶部裁切",
@@ -79,8 +92,15 @@ const LABELS = {
     filename_prefix: "保存路径",
   },
   DraftbenchVideo: {
+    api_config: "接口配置",
     prompt: "提示词",
     model: "模型名",
+    image: "参考图",
+    first_frame: "首帧",
+    last_frame: "尾帧",
+    video: "视频",
+    audio: "音频",
+    video_path: "视频路径",
     duration: "时长(秒)",
     size: "分辨率",
     custom_width: "自定义宽",
@@ -101,15 +121,24 @@ const LABELS = {
     aspect: "宽高比",
     generate_audio: "生成音频",
     media_layout: "媒体格式",
-    video_urls: "视频URL",
-    resume_task_id: "续跑任务ID",
-    audio_urls: "音频URL",
+    video_urls: "视频地址",
+    resume_task_id: "续跑任务编号",
+    audio_urls: "音频地址",
     auto_upload: "本地素材自动上传",
+    aspect_in: "宽高比·画幅",
+    size_in: "清晰度·画幅",
+  },
+  DraftbenchRatio: {
+    ratio: "宽高比",
+    image_resolution: "图像分辨率",
+    video_resolution: "视频清晰度",
   },
   DraftbenchPrompt: {
     prompt: "提示词",
     strict: "悬空引用",
     advanced: "高级参数",
+    first_frame: "首帧",
+    last_frame: "尾帧",
     prompt_count: "提示词框数量",
     prompt_in: "提示词 1",
     prompt_in_2: "提示词 2",
@@ -126,6 +155,8 @@ const LABELS = {
     editor_state: "画框",
     width: "画布宽",
     height: "画布高",
+    background: "底图",
+    bboxes: "画框数据",
     prompt_prefix: "提示词开头",
     coord_mode: "坐标口径",
     image: "素材图",
@@ -174,38 +205,14 @@ const LABELS = {
     video: "视频",
     audio: "音频",
     video_path: "视频路径",
-    secret_id: "SecretId",
-    secret_key: "SecretKey",
+    secret_id: "密钥编号",
+    secret_key: "密钥密码",
     bucket: "桶名",
     region: "地域",
   },
 };
 
-// 输出接点的中文名（只给需要区分的节点加，其余保持 RETURN_NAMES 原文）
-const OUTPUT_LABELS = {
-  DraftbenchLayout: {
-    prompt: "提示词",
-    markup: "标记图",
-    mask: "透明蒙版",
-    layout: "坐标JSON",
-    preview: "预览",
-    images: "素材透传",
-    ratio: "宽高比",
-  },
-  DraftbenchComposite: {
-    composite: "合成图",
-    info: "说明",
-    layers: "分层数据",
-  },
-  DraftbenchGrid: {
-    grid: "宫格图",
-    info: "说明",
-  },
-  DraftbenchUpload: {
-    url: "公网URL",
-    report: "上传说明",
-  },
-};
+// 输出接点名字统一由 Python 侧 RETURN_NAMES 提供（全中文），这里不再另行覆盖
 
 // ---------------------------------------------------------------- 高级项
 const ADVANCED = {
@@ -261,6 +268,8 @@ const RULES = {
     }
     // v2.11.0：接上「宽高比·版式框」就由版式框定比例，下拉框收起来免得两处打架
     if (inputConnected(node, "layout_ratio")) hidden.add("size");
+    // v2.14.0：分辨率也接了画幅节点，面板上的数值收起来
+    if (inputConnected(node, "resolution_in")) hidden.add("resolution");
   },
   DraftbenchVideo(node, hidden, get, forceShow) {
     const style = get("api_style");
@@ -287,6 +296,10 @@ const RULES = {
     }
 
     if (anyMediaConnected(node, "video")) hidden.add("video_path");
+
+    // v2.14.0：接了「稿台 画幅」，比例与清晰度都以它为准，对应下拉收起来
+    if (inputConnected(node, "aspect_in")) hidden.add("aspect");
+    if (inputConnected(node, "size_in")) hidden.add("size");
   },
   DraftbenchLayout(node, hidden, get) {
     // v2.11.0：画布形状完全由「画布比例」决定。原生 BOUNDING_BOXES 编辑器是去读节点上
@@ -430,19 +443,17 @@ function relayout(node) {
   }
 }
 
-function applyLabels(node, labels, outputLabels) {
+function applyLabels(node, labels) {
   if (!node.widgets) return;
-  if (labels) {
-    for (const widget of node.widgets) {
-      const label = labels[widget.name];
-      if (label) widget.label = label;
-    }
+  if (!labels) return;
+  for (const widget of node.widgets) {
+    const label = labels[widget.name];
+    if (label) widget.label = label;
   }
-  if (outputLabels) {
-    (node.outputs || []).forEach((output) => {
-      const label = outputLabels[output.name];
-      if (label) output.label = label;
-    });
+  // 纯接入点（forceInput）没有控件，名字直接写在接点标签上
+  for (const input of node.inputs || []) {
+    const label = labels[input.name];
+    if (label) input.label = label;
   }
 }
 
@@ -844,7 +855,21 @@ var startCanvasWatchdog = () => {
           if (drifted || exposed) applyVisibility(node);
         } else if (type === "DraftbenchImage") {
           const sizeWidget = findWidget(node, "size");
-          if (sizeWidget && !sizeWidget.hidden && inputConnected(node, "layout_ratio")) applyVisibility(node);
+          const resWidget = findWidget(node, "resolution");
+          const sizeBound = inputConnected(node, "layout_ratio");
+          const resBound = inputConnected(node, "resolution_in");
+          if ((sizeWidget && !sizeWidget.hidden && sizeBound) || (resWidget && !resWidget.hidden && resBound)) {
+            applyVisibility(node);
+          }
+        } else if (type === "DraftbenchVideo") {
+          // v2.14.0：画幅节点接上后，宽高比 / 分辨率下拉该收起来
+          const aspectWidget = findWidget(node, "aspect");
+          const sizeWidget = findWidget(node, "size");
+          const aspectBound = inputConnected(node, "aspect_in");
+          const sizeBound = inputConnected(node, "size_in");
+          if ((aspectWidget && !aspectWidget.hidden && aspectBound) || (sizeWidget && !sizeWidget.hidden && sizeBound)) {
+            applyVisibility(node);
+          }
         }
       } catch (error) {
         /* 静默：巡检不能影响画布操作 */
@@ -872,10 +897,9 @@ app.registerExtension({
 
     const labels = LABELS[type];
     const groups = SOCKET_GROUPS[type];
-    const outLabels = OUTPUT_LABELS[type];
 
     const refresh = (node, withLabels) => {
-      if (withLabels) applyLabels(node, labels, outLabels);
+      if (withLabels) applyLabels(node, labels);
       migrateEnums(node);
       sanitizeWidgets(node);
       if (groups) syncMediaSockets(node, groups);

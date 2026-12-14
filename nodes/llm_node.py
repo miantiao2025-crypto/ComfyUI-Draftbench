@@ -30,7 +30,7 @@ class DraftbenchTextNode:
     CATEGORY = "稿台"
     FUNCTION = "generate"
     RETURN_TYPES = ("STRING",)
-    RETURN_NAMES = ("text",)
+    RETURN_NAMES = ("文本",)
     OUTPUT_NODE = False
     DESCRIPTION = "调用大语言模型生成文案，可附带图像与视频作为上下文。"
 

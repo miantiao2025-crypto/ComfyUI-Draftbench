@@ -61,7 +61,7 @@ class DraftbenchVideoNode:
     CATEGORY = "稿台"
     FUNCTION = "generate"
     RETURN_TYPES = ("VIDEO", "STRING")
-    RETURN_NAMES = ("video", "file_path")
+    RETURN_NAMES = ("视频", "文件路径")
     DESCRIPTION = "调用视频模型生成视频，支持多图（含首尾帧）、多视频、多音频输入。"
 
     @classmethod
@@ -156,6 +156,15 @@ class DraftbenchVideoNode:
                     "default": AUTO_UPLOAD_AUTO,
                     "tooltip": "接点里接的是本地视频 / 音频、模型又只收公网 URL 时，自动传到 COS 再拿地址（密钥读 ~/.draftbench/cos.json）",
                 }),
+                # ---- 以下为 v2.14.0 追加：接「稿台 画幅」，比例与清晰度跟着它走 ----
+                "aspect_in": ("STRING", {
+                    "forceInput": True,
+                    "tooltip": "接「稿台 画幅」或「稿台 版式框」的「宽高比」输出（如 9:16）：接上后「宽高比」下拉被忽略并收起",
+                }),
+                "size_in": ("STRING", {
+                    "forceInput": True,
+                    "tooltip": "接「稿台 画幅」的「视频清晰度」输出（480p / 720p / 1080p / 4k）：接上后「分辨率」下拉被忽略并收起",
+                }),
             },
         }
 
@@ -200,8 +209,28 @@ class DraftbenchVideoNode:
         custom_height=0,
         resume_task_id="",
         auto_upload=AUTO_UPLOAD_AUTO,
+        aspect_in="",
+        size_in="",
         **kwargs,  # 动态接出来的 image_2 / video_2 / audio_2 … 都从这里进来
     ):
+        # v2.14.0：接了「稿台 画幅」就以它为准，面板上的宽高比 / 分辨率不再参与
+        bound_aspect = str(aspect_in or "").strip()
+        if bound_aspect:
+            if bound_aspect in ("16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "9:21", CUSTOM):
+                if bound_aspect != str(aspect).strip():
+                    log(f"宽高比跟随画幅节点：{bound_aspect}（面板上的「{aspect}」已忽略）")
+                aspect = bound_aspect
+            else:
+                log(f"宽高比接入值「{bound_aspect}」认不出，仍按面板设置 {aspect}")
+        bound_size = str(size_in or "").strip()
+        if bound_size:
+            if bound_size in ("480p", "720p", "1080p", "4k"):
+                if bound_size != str(size).strip():
+                    log(f"清晰度跟随画幅节点：{bound_size}（面板上的「{size}」已忽略）")
+                size = bound_size
+            else:
+                log(f"清晰度接入值「{bound_size}」认不出，仍按面板设置 {size}")
+
         text_prompt = (prompt or "").strip()
         session = new_session(api_config)
         resume = (resume_task_id or "").strip()

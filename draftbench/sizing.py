@@ -130,6 +130,7 @@ RESOLUTION_SHORT_SIDE: dict[str, int] = {
     "480p": 480,
     "720p": 720,
     "1080p": 1080,
+    "2k": 1440,
     "4k": 2160,
 }
 MAX_SIDE = 7680  # 8K，超过这个数上游基本都拒，先兜住
@@ -181,7 +182,7 @@ def resolve_video_size(
 
     short = RESOLUTION_SHORT_SIDE.get(raw_res)
     if short is None:
-        raise ValueError(f"未知的分辨率档位：{raw_res}，可用 480p / 720p / 1080p / 4k")
+        raise ValueError(f"未知的分辨率档位：{raw_res}，可用 480p / 720p / 1080p / 2k / 4k")
 
     rw, rh = ratio
     if rw <= rh:  # 竖屏或方屏：短边是宽

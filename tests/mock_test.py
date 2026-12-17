@@ -151,6 +151,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"data": [{"b64_json": base64.b64encode(PNG).decode()}]})
         if self.path == "/v1/videos/generations":
             return self._json({"id": "task_sora", "status": "queued"})
+        if self.path == "/v1/videos/no_route":
+            # 统一网关「这套参数没有对应后端」的原话；节点应翻成中文再抛
+            return self._json({
+                "error": {"message": "No verified route supports the requested video parameters"}
+            }, 400)
+        if self.path == "/v1/videos/drop_params":
+            # 模拟只认 ratio、不认 fps / size 的模型（实测 MiniMax-H3-i2v 就是这样）
+            payload = record["json"] or {}
+            if "fps" in payload or "size" in payload:
+                return self._json({
+                    "error": {"message": "No verified route supports the requested video parameters"}
+                }, 400)
+            return self._json({"data": [{"url": f"{base}/files/out.mp4"}]})
         if self.path == "/v1/videos/edit_gate":
             Handler.edit_submits += 1
             return self._json({"id": f"task_edit_{Handler.edit_submits}", "status": "queued"})
@@ -490,6 +503,41 @@ def main():
         assert "size" not in sent and "fps" not in sent, "方舟模式不应发送像素尺寸与帧率"
         assert sent["duration"] == 8 and sent["generate_audio"] is True
         print("  [ok] 视频节点（方舟 Seedance：ratio + resolution + generate_audio）")
+
+        # ---- v2.19.1：网关 400「没有对应后端」要翻成人话，并点明这次发的参数 ----
+        RECORDS.clear()
+        try:
+            vid_node.generate(
+                api_config, "镜头推进", "MiniMax-H3-i2v", api_style="openai_sora",
+                submit_path="/videos/no_route",
+                query_path="/videos/no_route/{task_id}", poll_interval=0,
+                aspect="16:9", size="2k", duration=5,
+                filename_prefix=f"{prefix_dir}/no_route",
+            )
+        except RuntimeError as exc:
+            msg = str(exc)
+            assert "网关拒收这组视频参数" in msg, msg
+            assert "MiniMax-H3-i2v" in msg and "2k" in msg and "2560x1440" in msg, msg
+            assert "1080p" in msg, "应给出可执行的降档建议"
+        else:
+            raise AssertionError("网关 400 时应抛错，不能静默")
+        print("  [ok] 视频节点（网关「无对应后端」翻成中文并附带参数与建议）")
+
+        # ---- v2.19.2：只认 ratio 的模型，自动剔掉 fps / size 后跑通 ----
+        RECORDS.clear()
+        vid_node.generate(
+            api_config, "镜头推进", "MiniMax-H3-i2v", api_style="sync",
+            submit_path="/videos/drop_params",
+            aspect="16:9", size="1080p", fps=24, duration=5,
+            filename_prefix=f"{prefix_dir}/drop_params",
+        )
+        posts = [r for r in RECORDS if r["path"] == "/v1/videos/drop_params"]
+        assert len(posts) == 3, f"应提交 3 次（原样 → 剔 fps → 剔 size），实际 {len(posts)}"
+        assert "fps" in posts[0]["json"] and "size" in posts[0]["json"], posts[0]["json"]
+        assert "fps" not in posts[1]["json"] and "size" in posts[1]["json"], "第二版应先剔 fps"
+        assert "fps" not in posts[2]["json"] and "size" not in posts[2]["json"], "第三版应连 size 一起剔"
+        assert posts[2]["json"].get("ratio") == "16:9", "只认比例时 ratio 必须留着"
+        print("  [ok] 视频节点（无对应后端：自动剔 fps / size 后重试成功）")
 
         # ---- 节点 7：设计稿导出（PSD / AI，输出节点） ----
         export_node = pkg.NODE_CLASS_MAPPINGS["DraftbenchExport"]()

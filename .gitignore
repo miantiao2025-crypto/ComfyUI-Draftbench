@@ -13,3 +13,5 @@ Thumbs.db
 api_key.txt
 .draftbench_key
 !api_key.txt.example
+# 回归测试留下的临时产物
+tests/_tmp_*

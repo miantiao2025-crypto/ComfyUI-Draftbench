@@ -23,7 +23,7 @@ from ..draftbench.media import (
 )
 from ..draftbench.mentions import resolve_with_log
 from ..draftbench.parsing import extract_error, extract_status, extract_task_id, extract_url
-from ..draftbench.sizing import CUSTOM, ignored_custom, resolve_video_size
+from ..draftbench.sizing import CUSTOM, RESOLUTION_SHORT_SIDE, ignored_custom, resolve_video_size
 from ..draftbench.usage import usage_line
 
 LAYOUT_CONTENT = "content 数组（方舟/即梦）"
@@ -44,6 +44,58 @@ _TASK_RE = re.compile(r"[-_](t2v|i2v|r2v)(?![a-z0-9])", re.I)
 def _task_kind(model: str) -> str:
     match = _TASK_RE.search(model or "")
     return match.group(1).lower() if match else ""
+
+
+# 网关把「这组参数没有对应后端」统一报成同一句英文，直接抛出去没人看得懂，先认出来再翻译。
+_ROUTE_ERROR = "no verified route supports"
+
+# 网关报「没有对应后端」时，按这个顺序逐个剔掉可选项再试。实测 MiniMax-H3-i2v：
+#   fps / size（像素尺寸）会让路由匹配失败，ratio / duration / seconds / generate_audio 都正常。
+# 这些都是「锦上添花」的字段，剔掉不影响出片；被拒的提交不建任务、不扣费，所以重试是安全的。
+_DROPPABLE_FIELDS = ("fps", "size")
+
+# 常见视频模型的分辨率上限（按模型名关键字匹配，值是短边像素）。表里没有的模型不猜，只按网关报错提示。
+_MODEL_SHORT_SIDE_CAP: tuple[tuple[str, int], ...] = (
+    ("minimax", 1080),
+    ("seedance", 1080),
+    ("sora", 1080),
+    ("veo", 1080),
+    ("kling", 1080),
+    ("wan", 1080),
+    ("hailuo", 1080),
+    ("vidu", 1080),
+)
+
+
+def _short_side_cap(model: str) -> int:
+    low = (model or "").lower()
+    for key, cap in _MODEL_SHORT_SIDE_CAP:
+        if key in low:
+            return cap
+    return 0
+
+
+def _route_hint(model: str, size: str, size_px: str, duration: Any, aspect: str, api_style: str) -> str:
+    """网关 400（参数没有对应后端）翻成人话，并说清这次到底发了什么、能怎么改。"""
+    cap = _short_side_cap(model)
+    lines = [
+        "网关拒收这组视频参数（HTTP 400：No verified route supports the requested video parameters）。",
+        f"这次提交的是：模型 {model or '（空）'} · 清晰度 {size} "
+        f"{'→ ' + size_px if size_px else '（不发送尺寸）'} · 时长 {duration}s · 宽高比 {aspect}"
+        f" · 协议 {api_style}。",
+        "这句的意思是「按这套参数在网关里找不到任何已验证的后端」，不是节点算错了。"
+        "常见原因是模型本身不认这个分辨率、时长组合，或者不认「帧率 / 像素尺寸」这类附加字段"
+        "（fps、size 已经自动去掉各试过一遍，仍不通才会走到这里）。",
+    ]
+    if cap:
+        lines.append(f"{model} 这类模型一般最高到 {cap}p（短边 {cap}），2k 及以上的档位通常只有图像侧支持。")
+    lines.append("可以任选一种改法：")
+    lines.append("① 把「视频清晰度」降到 1080p / 720p 再跑——视频要 2k 的话得换一个明确支持高分辨率的模型；")
+    lines.append("② 换模型：视频节点上的「模型名」填了就以它为准，优先级高于配置节点的「视频模型」；")
+    lines.append("③ 时长先改成 5s 这类标准值试通，再往上加；方舟 / 即梦系列记得把「协议适配」切到「方舟 Seedance」。")
+    lines.append("提示：不少视频模型只认「宽高比」（ratio），不认像素尺寸（size）和帧率（fps）——"
+                 "选这类模型时分辨率由模型自己定，节点发的 1920x1080 会被直接剔掉。")
+    return "\n".join(lines)
 
 
 class DraftbenchVideoNode:
@@ -84,7 +136,7 @@ class DraftbenchVideoNode:
                 "audio": ("AUDIO", {"tooltip": "参考音频 / 配乐，可接多个"}),
                 # ---- 生成参数 ----
                 "duration": ("INT", {"default": 5, "min": -1, "max": 120, "step": 1, "tooltip": "输出时长（秒）。填 -1 = 跟随参考视频（视频编辑类任务只认 -1）"}),
-                "size": (["480p", "720p", "1080p", "4k"], {"default": "720p", "tooltip": "分辨率档位，按短边换算"}),
+                "size": (["480p", "720p", "1080p", "2k", "4k"], {"default": "720p", "tooltip": "分辨率档位，按短边换算（2k = 短边 1440）"}),
                 "fps": ("INT", {"default": 24, "min": 0, "max": 60, "step": 1, "tooltip": "0 表示不发送该字段"}),
                 "seed": ("INT", {"default": -1, "min": -1, "max": 2**31 - 1}),
                 # ---- 协议适配 ----
@@ -163,7 +215,7 @@ class DraftbenchVideoNode:
                 }),
                 "size_in": ("STRING", {
                     "forceInput": True,
-                    "tooltip": "接「CaiZidong视觉工场 画幅」的「视频清晰度」输出（480p / 720p / 1080p / 4k）：接上后「分辨率」下拉被忽略并收起",
+                    "tooltip": "接「CaiZidong视觉工场 画幅」的「视频清晰度」输出（480p / 720p / 1080p / 2k / 4k）：接上后「分辨率」下拉被忽略并收起",
                 }),
             },
         }
@@ -227,7 +279,7 @@ class DraftbenchVideoNode:
                 log(f"宽高比接入值「{bound_aspect}」认不出，仍按面板设置 {aspect}")
         bound_size = str(size_in or "").strip()
         if bound_size:
-            if bound_size in ("480p", "720p", "1080p", "4k"):
+            if bound_size in ("480p", "720p", "1080p", "2k", "4k"):
                 if bound_size != str(size).strip():
                     log(f"清晰度跟随画幅节点：{bound_size}（面板上的「{size}」已忽略）")
                 size = bound_size
@@ -348,6 +400,15 @@ class DraftbenchVideoNode:
         submit = (submit_path or "").strip() or "/videos/generations"
         submit_url = api_config.url(submit)
 
+        # 提交前先把「模型大概率不认这个档位」点出来，省掉一次 400 往返和一次扣费风险
+        cap = _short_side_cap(model)
+        short = RESOLUTION_SHORT_SIDE.get(str(size).strip())
+        if cap and short and short > cap:
+            log(
+                f"提示：{model} 这类模型一般最高到 {cap}p（短边 {cap}），这次选了 {size}"
+                f"（短边 {short}），网关很可能会回「参数没有对应后端」；要求稳就先降到 {cap}p 试通"
+            )
+
         def _run(body: dict[str, Any]) -> bytes:
             log(f"视频任务提交 → {submit_url} | model={body.get('model')} style={api_style}")
             resp = _post(session, api_config, submit_url, body)
@@ -371,9 +432,36 @@ class DraftbenchVideoNode:
                 int(poll_interval), int(max_wait),
             )
 
+        initial_size = str(payload.get("size") or "")
         try:
             return _run(payload)
-        except RuntimeError as exc:
+        except (RuntimeError, APIError) as exc:
+            # 网关把「不认某个字段」也说成「没有对应后端」，所以先逐项剔掉可选的附加参数再试。
+            # 被拒的提交不会建任务、不扣费，退出时抛原始错误即可。
+            if _ROUTE_ERROR in str(exc).lower():
+                for field in _DROPPABLE_FIELDS:
+                    if field not in payload:
+                        continue
+                    log(
+                        f"网关不认「{field}={payload[field]}」这组参数（回的仍是「没有对应后端」），"
+                        f"去掉它重试一次（被拒的提交不扣费）"
+                    )
+                    payload.pop(field, None)
+                    try:
+                        return _run(payload)
+                    except (RuntimeError, APIError) as retry_exc:
+                        if _ROUTE_ERROR not in str(retry_exc).lower():
+                            raise
+                raise RuntimeError(
+                    _route_hint(
+                        model,
+                        size,
+                        str(initial_size or ""),
+                        payload.get("duration", duration),
+                        aspect,
+                        api_style,
+                    )
+                ) from None
             # Seedance 会把「按参考视频改」这类提示词识别成视频编辑任务：此时时长必须跟随原视频
             # （duration 只认 -1），否则任务直接失败。失败重提不额外扣费，所以自动改一版再试。
             if not _needs_duration_lock(str(exc)) or payload.get("duration") in (-1, None):

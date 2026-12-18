@@ -1,6 +1,6 @@
 [project]
 name = "comfyui-draftbench"
-version = "2.19.2"
+version = "2.19.3"
 description = "CaiZidong视觉工场: thirteen nodes from prompt to deliverable design file — text / image / video generation, layout boxes, compositing, layered PSD/AI export, long-image stitching."
 license = { file = "LICENSE" }
 readme = "README.md"

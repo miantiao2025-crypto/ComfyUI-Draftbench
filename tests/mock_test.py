@@ -142,6 +142,12 @@ class Handler(BaseHTTPRequestHandler):
             if payload.get("model") == "fake-async":
                 # 任务回执：没有 data，只有 id/status/poll_url
                 return self._json({"id": "img_task_1", "status": "pending", "poll_url": "/v1/tasks/img_task_1"})
+            if payload.get("model") == "fake-quota":
+                # 实测原文：额度 / 透支上限不够时网关用 403 挡回来，看着像「没权限」
+                return self._json({
+                    "error": {"type": "permission_error",
+                              "message": "Access to model 'doubao-seedream-5-5-261028' is denied by policy 'Overdraft limit exceeded'"}
+                }, 403)
             if payload.get("model") == "fake-qualitygate" and "quality" in payload:
                 # 方舟 seedream 拒收 quality 时的原话
                 return self._json({
@@ -304,6 +310,19 @@ def main():
         assert gens[0]["json"].get("quality") == "high", gens[0]["json"].get("quality")
         assert "quality" not in gens[1]["json"], f"重试时 quality 应被摘掉：{gens[1]['json']}"
         print("  [ok] 图像节点（Invalid image parameters → 摘掉 quality 重试）")
+
+        # ---- v2.19.3：额度不足的 403 要翻成人话，别让人以为是参数或权限问题 ----
+        RECORDS.clear()
+        try:
+            img_node.generate(api_config, "一只猫", "fake-quota", size="512x512")
+        except Exception as exc:  # noqa: BLE001
+            msg = str(exc)
+            assert "额度" in msg, f"额度类 403 应翻成中文：{msg}"
+            assert "Overdraft limit exceeded" in msg, f"要保留网关原文便于核对：{msg}"
+            assert "降分辨率" in msg, f"要说明这不是调参能解决的：{msg}"
+        else:
+            raise AssertionError("额度不足时应抛错，不能静默返回")
+        print("  [ok] 图像节点（403 额度不足 → 中文说明并指向账户侧）")
 
         # ---- 节点 4：视频（openai_sora：提交→轮询→content） ----
         vid_node = pkg.NODE_CLASS_MAPPINGS["DraftbenchVideo"]()

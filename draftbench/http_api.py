@@ -148,6 +148,46 @@ def _error_message(resp: requests.Response) -> str:
     return body
 
 
+# 网关把「账户额度不够」也塞进 4xx（实测 403，原文 Access to model '…' is denied by
+# policy 'Overdraft limit exceeded'）。这跟节点参数、模型选择毫无关系，翻成人话，
+# 免得又去降分辨率、换模型白折腾一轮。
+_QUOTA_CODES = {402, 403}
+_QUOTA_WORDS = (
+    "overdraft",
+    "insufficient quota",
+    "insufficient_quota",
+    "quota exceeded",
+    "exceeded your current quota",
+    "credit balance",
+    "balance is too low",
+    "insufficient balance",
+    "payment required",
+    "in arrears",
+    "billing",
+    "欠费",
+    "额度不足",
+    "余额不足",
+)
+
+
+def _quota_message(resp: requests.Response, original: str) -> str:
+    """额度 / 欠费类 4xx 返回中文说明，不是这类问题返回空串。"""
+    if resp.status_code not in _QUOTA_CODES:
+        return ""
+    low = (original or "").lower()
+    # 限流也带 limit，别把「跑太快」误认成「没钱」
+    if "rate limit" in low or "too many requests" in low:
+        return ""
+    if not any(word in low for word in _QUOTA_WORDS):
+        return ""
+    return (
+        f"网关拒绝：这个账户的可用额度不够（HTTP {resp.status_code}｜网关原文：{original}）。"
+        "这是账户侧的余额 / 透支上限问题，不是节点参数或模型选错了——"
+        "降分辨率、换模型、重试都不会通。请到网关控制台充值或提高透支上限，"
+        "或换一条还有额度的密钥（节点「Key名称」可以切），然后重跑。"
+    )
+
+
 def _sleep_backoff(cfg: APIConfig, attempt: int) -> None:
     time.sleep(min(20.0, 1.5 ** attempt))
 
@@ -183,8 +223,10 @@ def _send(session: requests.Session, cfg: APIConfig, method: str, url: str, **kw
             _sleep_backoff(cfg, attempt)
             continue
 
+        detail = _error_message(resp)
         raise APIError(
-            f"{method} {url} 返回 HTTP {resp.status_code}：{_error_message(resp)}",
+            _quota_message(resp, detail)
+            or f"{method} {url} 返回 HTTP {resp.status_code}：{detail}",
             status=resp.status_code,
             body=_body_text(resp),
         )

@@ -57,6 +57,16 @@ class APIConfig:
     # v2.16.0：配置节点上选的文本 / 图像 / 视频模型（键：text / image / video），
     # 生成节点自己填了模型就以生成节点为准
     models: Dict[str, str] = field(default_factory=dict)
+    # v2.21.0：来自「RH 配置」节点时，protocol 是 runninghub，另外带上这个模型的
+    # 接口路径 / 类型 / 名字，好让图像、视频节点改走任务式接口
+    protocol: str = "openai"
+    rh_path: str = ""
+    rh_kind: str = ""
+    rh_model: str = ""
+    # v2.26.0：RH 配置节点一次可以指定四类模型，这里按类型存各家的
+    # 路径 / 模型 / 站点地址；生成节点用 rh_client.resolve_for() 取自己那一类
+    rh_site: str = "ai"
+    rh_targets: Dict[str, Dict[str, str]] = field(default_factory=dict)
 
     def url(self, path: str) -> str:
         """拼接完整 URL；已带协议头的 path 原样返回。"""
@@ -364,9 +374,18 @@ VIDEO_MODELS = [
     "kling-2-5",
     "hailuo-02",
 ]
+# v2.25.0：音频这一类补上（语音 / 歌曲节点用）。RunningHub 的两个放前面，
+# 后面几个是常见 OpenAI 兼容 TTS 名，方便别的网关也能直接用。
+AUDIO_MODELS = [
+    "rh-doubao-tts-2.0",
+    "rh-suno-custom-v5",
+    "gpt-4o-mini-tts",
+    "tts-1",
+]
 
-MODEL_KINDS = {"text": TEXT_MODELS, "image": IMAGE_MODELS, "video": VIDEO_MODELS}
-MODEL_KIND_LABELS = {"text": "文本模型", "image": "图像模型", "video": "视频模型"}
+MODEL_KINDS = {"text": TEXT_MODELS, "image": IMAGE_MODELS, "video": VIDEO_MODELS, "audio": AUDIO_MODELS}
+# 四个下拉的显示名：文案 / 图像 / 音频 / 视频
+MODEL_KIND_LABELS = {"text": "文案模型", "image": "图像模型", "video": "视频模型", "audio": "音频模型"}
 
 # 两边都没指定时用的内置默认（与各节点原来的默认值保持一致，行为不变）
 DEFAULT_TEXT_MODEL = "gpt-4o-mini"
@@ -376,10 +395,11 @@ DEFAULT_VIDEO_MODEL = "sora-2"
 # 模型清单可以放在自己的 json 里改（v2.17.0）。测试 / 多实例可以用环境变量指到别处。
 ENV_MODELS_FILE = "DRAFTBENCH_MODELS_FILE"
 _MODELS_TEMPLATE = {
-    "_说明": "CaiZidong视觉工场的模型候选清单：改这里不用动代码，改完重启 ComfyUI 生效。text / image / video 对应文本 / 图像 / 视频三类，删成空数组就只用内置默认。清单里没有的模型，在下拉里选「自定义…」手填即可。",
+    "_说明": "CaiZidong视觉工场的模型候选清单：改这里不用动代码，改完重启 ComfyUI 生效。text / image / video / audio 对应文案 / 图像 / 视频 / 音频四类，删成空数组就只用内置默认。清单里没有的模型，在下拉里选「自定义…」手填即可。",
     "text": TEXT_MODELS,
     "image": IMAGE_MODELS,
     "video": VIDEO_MODELS,
+    "audio": AUDIO_MODELS,
 }
 # 用过的模型会自动记在这里，下次直接在候选里出现
 _USED_CACHE: Dict[str, Any] = {"path": "", "mtime": None, "data": {}}
@@ -455,6 +475,8 @@ def _catalog_kind(kind: str) -> list:
         values = _kind_values(data.get("图像"))
     elif kind == "video" and not values:
         values = _kind_values(data.get("视频"))
+    elif kind == "audio" and not values:
+        values = _kind_values(data.get("音频"))
     return values or list(MODEL_KINDS.get(kind, []))
 
 

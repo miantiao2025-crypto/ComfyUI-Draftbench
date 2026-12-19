@@ -15,6 +15,7 @@ from ..draftbench.media import (
 )
 from ..draftbench.mentions import resolve_with_log
 from ..draftbench.parsing import extract_error, extract_text
+from ..draftbench.rh_client import resolve_for
 from ..draftbench.usage import usage_line
 
 
@@ -96,6 +97,8 @@ class DraftbenchTextNode:
 
         # v2.16.0：生成节点填了模型就以它为准；留空才取配置节点上的文本模型
         model = pick_model(api_config, "text", model, DEFAULT_TEXT_MODEL, log)
+        # v2.26.0：一份 RH 配置可挂四类模型，文本这一类可能单独指定过（还在 llm 域名下）
+        api_config = resolve_for(api_config, "text", model)
 
         # 提示词里的 @图N / @视频N：先按实际接入数量规范化并校验
         image_count = 0

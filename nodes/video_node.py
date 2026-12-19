@@ -23,6 +23,7 @@ from ..draftbench.media import (
 )
 from ..draftbench.mentions import resolve_with_log
 from ..draftbench.parsing import extract_error, extract_status, extract_task_id, extract_url
+from ..draftbench.rh_client import is_rh, pick_urls, resolve_for, rh_path, run as rh_run, video_body
 from ..draftbench.sizing import CUSTOM, RESOLUTION_SHORT_SIDE, ignored_custom, resolve_video_size
 from ..draftbench.usage import usage_line
 
@@ -289,6 +290,9 @@ class DraftbenchVideoNode:
         text_prompt = (prompt or "").strip()
         session = new_session(api_config)
         resume = (resume_task_id or "").strip()
+        if resume and is_rh(api_config):
+            log("RunningHub 的任务号不能填在「续跑任务号」里接续，这次按新任务提交（会重新计费）")
+            resume = ""
 
         # 续跑模式：跳过提交，直接接管一个已经存在的任务（超时 / 卡住后白捡结果，不重复扣费）
         if resume:
@@ -368,6 +372,13 @@ class DraftbenchVideoNode:
         submit_path, query_path, content_path, poll_interval, max_wait, extra_body,
         video_urls, audio_urls, custom_width, custom_height, auto_upload=AUTO_UPLOAD_AUTO,
     ) -> bytes:
+        # v2.21.0：配置来自「RH 配置」时走 RunningHub 的任务式接口
+        if is_rh(api_config):
+            return self._rh_video(
+                session, api_config, text_prompt, model, kwargs, image, first_frame,
+                last_frame, audio, duration, size, aspect, generate_audio,
+                video_urls, audio_urls, poll_interval, max_wait, extra_body, media_mode,
+            )
         payload = self._build_payload(
             model=model,
             prompt=text_prompt,
@@ -472,6 +483,67 @@ class DraftbenchVideoNode:
             return _run(payload)
 
     # ------------------------------------------------------------------ 组装请求体
+    # ---------- v2.21.0：RunningHub 任务式接口 ----------
+    def _rh_video(
+        self, session, api_config, prompt, model, kwargs, image, first_frame,
+        last_frame, audio, duration, size, aspect, generate_audio,
+        video_urls, audio_urls, poll_interval, max_wait, extra_body, media_mode,
+    ) -> bytes:
+        """走 RunningHub：提交任务 → 轮询 → 下载 results[].url 里的 mp4。"""
+        # v2.26.0：一份 RH 配置可挂四类模型，先取「视频」那一套；生成节点的模型名优先
+        cfg = resolve_for(api_config, "video", model)
+        path = rh_path(cfg)
+        low = path.lower()
+        if "hailuo-h3" in low and str(size).lower() in ("480p", "1080p", "4k"):
+            log("MiniMax-H3 只有 768P / 2K 两档，这次按最接近的发")
+        if "happywan" in low and str(size).lower() in ("2k", "4k"):
+            log("万相标准版最高 1080p，2K/4K 会按 1080p 提交")
+
+        first_url = (_rh_upload([first_frame], "首帧", first_only=True) or [""])[0]
+        last_url = (_rh_upload([last_frame], "尾帧", first_only=True) or [""])[0]
+        ref_urls: list[str] = []
+        for tensor in _collect(kwargs, "image", image):
+            ref_urls.extend(_rh_upload([tensor], "参考图"))
+
+        auds: list[str] = []
+        if media_mode != "忽略媒体":
+            auds = _split_urls(audio_urls, "音频URL")
+            if not auds:
+                wavs = [w for w in (audio_to_wav_bytes(a) for a in _collect(kwargs, "audio", audio)) if w]
+                if wavs:
+                    auds = _rh_upload(wavs, "音频", ext=".wav", mime="audio/wav")
+
+        if (video_urls or "").strip():
+            log("RunningHub 这几个视频模型不吃参考视频，「视频URL」这次不发送")
+
+        body = video_body(
+            path,
+            prompt,
+            size,
+            aspect,
+            int(duration or 5),
+            first_frame=first_url,
+            last_frame=last_url,
+            image_urls=ref_urls,
+            audio_urls=auds,
+            generate_audio=bool(generate_audio),
+        )
+        merge_json_override(body, extra_body)
+        log(
+            f"RunningHub 视频：{model or path} | 首帧={'有' if first_url else '无'} "
+            f"尾帧={'有' if last_url else '无'} 参考图={len(ref_urls)} 音频={len(auds)} "
+            f"时长={body.get('duration')}s 档位={body.get('resolution')}"
+        )
+        got = rh_run(
+            session, cfg, path, body,
+            poll_interval=max(3, int(poll_interval or 5)),
+            max_wait=max(300, int(max_wait or 900)),
+            expect="视频任务",
+        )
+        picked = pick_urls(got["results"], "video") or got["urls"]
+        log(f"RunningHub 视频完成（taskId {got['taskId']}，等了 {int(got['waited'])}s）")
+        return download_bytes(session, cfg, picked[0], max_mb=2048.0)
+
     def _build_payload(
         self,
         model,
@@ -931,6 +1003,40 @@ def _upload_local_media(items: list[bytes], ext: str, label: str, folder: str = 
         url = ensure_object(data, ext, folder)
         urls.append(url)
         log(f"{label}{index} 已上传（{len(data) / 1024 / 1024:.2f} MB）→ {url}")
+    return urls
+
+
+def _rh_upload(items: list, label: str, ext: str = ".png", mime: str = "image/png", first_only: bool = False) -> list[str]:
+    """IMAGE / 音频张量 → 公网 URL：RunningHub 只认 http(s)，base64 会在任务阶段被拒。"""
+    from ..draftbench.media import tensor_to_pil
+
+    urls: list[str] = []
+    for index, item in enumerate(items, start=1):
+        if item is None:
+            continue
+        batch = 1
+        try:
+            if ext == ".wav":
+                data = item
+            else:
+                tensor = item.unsqueeze(0) if item.ndim == 3 else item
+                batch = int(tensor.shape[0])
+                for frame in range(batch if not first_only else 1):
+                    buf = __import__("io").BytesIO()
+                    tensor_to_pil(tensor[frame]).save(buf, format="PNG")
+                    url = ensure_object(buf.getvalue(), ext, "draftbench/rh-ref", content_type=mime)
+                    urls.append(url)
+                    log(f"{label}{index} 已上传 → {url}")
+                continue
+            url = ensure_object(data, ext, "draftbench/rh-ref", content_type=mime)
+        except CosError as exc:
+            raise ValueError(
+                f"{label}要公网地址才能交给 RunningHub（上游不收 base64），上传 COS 失败：{exc}\n"
+                "两条路任选：① 在 ~/.draftbench/cos.json 配好桶名 / 地域 / 密钥，节点会自己传；"
+                "② 先把素材传到任意公开地址，再填「视频URL」「音频URL」或改用参考图 URL。"
+            ) from exc
+        urls.append(url)
+        log(f"{label}{index} 已上传 → {url}")
     return urls
 
 

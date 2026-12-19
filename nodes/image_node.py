@@ -23,6 +23,7 @@ from ..draftbench.media import (
 )
 from ..draftbench.mentions import resolve_with_log
 from ..draftbench.parsing import extract_b64, extract_error, extract_status, extract_task_id, extract_url
+from ..draftbench.rh_client import image_body, is_rh, pick_urls, resolve_for, rh_path, run as rh_run, tier_of
 from ..draftbench.sizing import ASPECT_RATIOS, CUSTOM, ignored_custom, resolve_size
 from ..draftbench.usage import usage_line
 
@@ -338,41 +339,61 @@ class DraftbenchImageNode:
         common, skipped = build_common()
         if skipped:
             log(f"该模型不收 {', '.join(skipped)}，已跳过（其余参数照常发送）")
-        log(
-            f"{'文生图' if batch is None else '图生图'} → {url} | "
-            f"model={model_name} size={final_size or 'auto'} n={n}"
-        )
-        # 非默认附加字段单独打一行：400 时能立刻看出是哪个字段惹的（如 seedream 不吃 quality）
-        extras = [key for key in common if key not in ("model", "prompt", "size", "n")]
-        if extras:
-            log(f"附加字段：{', '.join(extras)}")
+        if not is_rh(api_config):
+            log(
+                f"{'文生图' if batch is None else '图生图'} → {url} | "
+                f"model={model_name} size={final_size or 'auto'} n={n}"
+            )
+            # 非默认附加字段单独打一行：400 时能立刻看出是哪个字段惹的（如 seedream 不吃 quality）
+            extras = [key for key in common if key not in ("model", "prompt", "size", "n")]
+            if extras:
+                log(f"附加字段：{', '.join(extras)}")
 
-        try:
-            resp = send(common)
-        except APIError as exc:
-            if exc.status != 400 or not _is_param_error(exc):
-                raise
-            if markup_state["on"]:
-                # 网关不认 markup：摘掉标记图先重试，保住图本身
-                markup_state["on"] = False
-                log(f"网关不认 markup 字段（{str(exc)[:120]}），去掉标记图重试一次")
+        # v2.21.0：配置来自「RH 配置」时走 RunningHub 的任务式接口
+        # （提交 → 轮询 → 拿 results[].url），下面那套 OpenAI 兼容流程整段跳过
+        if is_rh(api_config):
+            blobs, urls = self._rh_images(
+                session,
+                api_config,
+                text_prompt,
+                batch,
+                model_name,
+                bound_ratio if bound_ratio in ASPECT_RATIOS else str(size).strip(),
+                float(resolution),
+                final_size,
+                bool(transparent),
+                int(n),
+                extra_body,
+                markup_on=bool(markup_state["on"]),
+            )
+            resp = {}
+        else:
+            try:
                 resp = send(common)
-            else:
-                if is_slim_model(model_name):
+            except APIError as exc:
+                if exc.status != 400 or not _is_param_error(exc):
                     raise
-                # 网关说某个参数这个模型不认：把 quality / seed / negative_prompt 全去掉再试一次
-                log(f"网关拒绝部分参数（{exc.status}）：{str(exc)[:160]}")
-                lean_body, _ = build_common(extra_lean=True)
-                log("改用精简参数（只留 model / prompt / n / size）重试一次")
-                resp = send(lean_body, lean=True)
-                if remember_slim_model(model_name):
-                    log(f"已记住 {model_name} 只吃精简参数，下次直接精简发送")
+                if markup_state["on"]:
+                    # 网关不认 markup：摘掉标记图先重试，保住图本身
+                    markup_state["on"] = False
+                    log(f"网关不认 markup 字段（{str(exc)[:120]}），去掉标记图重试一次")
+                    resp = send(common)
+                else:
+                    if is_slim_model(model_name):
+                        raise
+                    # 网关说某个参数这个模型不认：把 quality / seed / negative_prompt 全去掉再试一次
+                    log(f"网关拒绝部分参数（{exc.status}）：{str(exc)[:160]}")
+                    lean_body, _ = build_common(extra_lean=True)
+                    log("改用精简参数（只留 model / prompt / n / size）重试一次")
+                    resp = send(lean_body, lean=True)
+                    if remember_slim_model(model_name):
+                        log(f"已记住 {model_name} 只吃精简参数，下次直接精简发送")
 
-        # 有的模型（如 doubao-seedream-5-5）在网关上是异步任务：先回 {id, status, poll_url}，
-        # 图要等 /tasks/{id} 变成 completed 才给。这里统一等它出结果再往下走。
-        resp = self._await_task(resp, session, api_config)
+            # 有的模型（如 doubao-seedream-5-5）在网关上是异步任务：先回 {id, status, poll_url}，
+            # 图要等 /tasks/{id} 变成 completed 才给。这里统一等它出结果再往下走。
+            resp = self._await_task(resp, session, api_config)
 
-        blobs, urls = self._collect(resp, session, api_config)
+            blobs, urls = self._collect(resp, session, api_config)
         if not blobs:
             raise RuntimeError(f"没有从响应中取到图片：{extract_error(resp)}")
 
@@ -422,6 +443,69 @@ class DraftbenchImageNode:
         remember_model("image", model_name)
         ui = {"images": save_preview_ui(out)}
         return {"ui": ui, "result": (out, info, mask_out)}
+
+    # ---------- v2.21.0：RunningHub 任务式接口 ----------
+    def _rh_images(
+        self,
+        session,
+        api_config,
+        prompt,
+        batch,
+        model_name,
+        ratio,
+        resolution,
+        final_size,
+        transparent,
+        n,
+        extra_body,
+        markup_on=False,
+    ):
+        """走 RunningHub：提交任务 → 轮询 → 下载 results[].url 里的图。"""
+        # v2.26.0：一份 RH 配置可挂四类模型，先取「图像」那一套；生成节点的模型名优先
+        cfg = resolve_for(api_config, "image", model_name)
+        path = rh_path(cfg)
+        if markup_on:
+            log("RunningHub 的模型没有 markup 字段，版式标记图这次忽略；要控构图请用参考图 + 提示词")
+        if ratio not in ASPECT_RATIOS:
+            log(f"RunningHub 的模型只认标准比例，当前「{ratio}」按 1:1 发送")
+            ratio = "1:1"
+
+        refs = _public_urls(batch, "参考图")
+        if refs:
+            log(f"参考图已转公网地址 {len(refs)} 张（RunningHub 不收 base64）")
+
+        tier = tier_of(resolution)
+        body = image_body(
+            path,
+            prompt,
+            ratio,
+            tier,
+            final_size or "1024x1024",
+            refs,
+            "transparent" if transparent else "",
+        )
+        merge_json_override(body, extra_body)
+        log(
+            f"RunningHub 生图：{model_name or path} | ratio={ratio} tier={tier} "
+            f"size={final_size or '默认'} 参考图={len(refs)}"
+        )
+
+        blobs: list[bytes] = []
+        urls: list[str] = []
+        times = max(1, int(n or 1))
+        if times > 1:
+            log(f"提示：RunningHub 一次出一张，n={times} 会提交 {times} 次（按次计费）")
+        for i in range(times):
+            got = rh_run(session, cfg, path, body, expect="图像任务")
+            picked = pick_urls(got["results"], "image")
+            if not picked:
+                raise RuntimeError(f"RunningHub 任务 {got['taskId']} 成功了但没挑出图片：{got['results']}")
+            urls.extend(picked)
+            for url in picked:
+                blobs.append(download_bytes(session, cfg, url))
+            if times > 1:
+                log(f"第 {i + 1}/{times} 张完成（taskId {got['taskId']}）")
+        return blobs, urls
 
     _IMAGE_KEY_RE = re.compile(r"^image(?:_(\d+))?$")
 
@@ -561,6 +645,27 @@ class DraftbenchImageNode:
             if b64:
                 blobs.append(_b64decode(b64))
         return blobs, urls
+
+
+def _public_urls(batch, what="参考图") -> list[str]:
+    """把 IMAGE 张量传成公网 URL：RunningHub 只认 http(s) 地址，data URI 会被任务阶段拒掉。"""
+    if batch is None or not hasattr(batch, "shape") or int(batch.shape[0]) <= 0:
+        return []
+    from ..draftbench.cos import ensure_object
+
+    out: list[str] = []
+    for i in range(int(batch.shape[0])):
+        buf = io.BytesIO()
+        tensor_to_pil(batch[i]).save(buf, format="PNG")
+        try:
+            out.append(ensure_object(buf.getvalue(), ".png", "draftbench/rh-ref", content_type="image/png"))
+        except Exception as exc:
+            raise RuntimeError(
+                f"{what}要公网地址才能交给 RunningHub（上游不收 base64），上传 COS 失败：{exc}\n"
+                "两条路任选：① 在 ~/.draftbench/cos.json 配好桶名 / 地域 / 密钥，节点会自己传；"
+                "② 先用「CaiZidong视觉工场 上传·媒体转地址」把图传成公网 URL 再走纯文字生图。"
+            ) from exc
+    return out
 
 
 def _b64decode(text: str) -> bytes:

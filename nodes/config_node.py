@@ -24,7 +24,7 @@ class DraftbenchConfigNode:
     FUNCTION = "build"
     RETURN_TYPES = ("API_CONFIG",)
     RETURN_NAMES = ("接口配置",)
-    DESCRIPTION = "配置 OpenAI 兼容接口的地址与密钥，供文本 / 图像 / 视频节点复用。"
+    DESCRIPTION = "配置 OpenAI 兼容接口的地址与密钥，并预设文案 / 图像 / 音频 / 视频四类模型，供其余节点复用。"
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -100,6 +100,17 @@ class DraftbenchConfigNode:
                     "multiline": False,
                     "tooltip": "视频模型选「自定义…」时手填模型名，例如 doubao-seedance-2-5-flash-261115-r2v",
                 }),
+                # v2.25.0：第四类——音频模型（语音 / 歌曲节点留空时取它）
+                "audio_model": ("COMBO", {
+                    "options": model_options("audio"),
+                    "default": NO_MODEL,
+                    "tooltip": "语音 / 歌曲节点留空「模型名」时用这个；节点自己填了就以节点为准",
+                }),
+                "audio_model_custom": ("STRING", {
+                    "default": "",
+                    "multiline": False,
+                    "tooltip": "音频模型选「自定义…」时手填模型名，例如 rh-doubao-tts-2.0",
+                }),
             },
         }
 
@@ -120,6 +131,8 @@ class DraftbenchConfigNode:
         text_model_custom="",
         image_model_custom="",
         video_model_custom="",
+        audio_model=NO_MODEL,
+        audio_model_custom="",
     ):
         cfg = build_config(
             base_url=base_url,
@@ -131,11 +144,12 @@ class DraftbenchConfigNode:
             key_file=api_key_file,
             key_name=key_name,
         )
-        # v2.16.0：把三个模型挂到配置对象上，生成节点留空时取用
+        # v2.16.0 起把模型挂到配置对象上，生成节点留空时取用；v2.25.0 补齐音频这一类
         picked = {
             "text": resolve_model_choice(text_model, text_model_custom),
             "image": resolve_model_choice(image_model, image_model_custom),
             "video": resolve_model_choice(video_model, video_model_custom),
+            "audio": resolve_model_choice(audio_model, audio_model_custom),
         }
         cfg.models = {k: v for k, v in picked.items() if v}
         masked = f"{cfg.api_key[:4]}***{cfg.api_key[-4:]}" if len(cfg.api_key) > 8 else ("已设置" if cfg.api_key else "未设置")

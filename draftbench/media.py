@@ -168,6 +168,80 @@ def audio_to_wav_bytes(audio: Any) -> Optional[bytes]:
     return buf.getvalue()
 
 
+def audio_bytes_to_audio(data: bytes) -> dict:
+    """mp3 / wav / ogg 二进制 → ComfyUI 原生 AUDIO（waveform [1,C,T] + sample_rate）。
+
+    先走 torchaudio（ComfyUI 自带），解不动再退 av（mp3 编码器更全）。
+    """
+    if not data:
+        raise ValueError("音频数据是空的")
+    buf = io.BytesIO(data)
+    try:
+        import torchaudio
+
+        waveform, sample_rate = torchaudio.load(buf)
+        if waveform.ndim == 1:
+            waveform = waveform.unsqueeze(0)
+        if waveform.shape[0] > 2:  # 多声道下混成立体声
+            waveform = waveform.mean(dim=0, keepdim=True).repeat(2, 1)
+        return {"waveform": waveform.float().unsqueeze(0), "sample_rate": int(sample_rate)}
+    except Exception:
+        buf.seek(0)
+
+    import av
+
+    chunks: List[torch.Tensor] = []
+    sample_rate = 44100
+    with av.open(buf) as container:
+        stream = next((s for s in container.streams if s.type == "audio"), None)
+        if stream is None:
+            raise ValueError("这段文件里没有音轨")
+        sample_rate = int(stream.rate or 44100)
+        for frame in container.decode(stream):
+            array = frame.to_ndarray()
+            tensor = torch.from_numpy(np.asarray(array, dtype="float32"))
+            if tensor.ndim == 1:
+                tensor = tensor.unsqueeze(0)
+            # av 给的是整数 PCM（按采样位深），归一到 -1..1
+            if tensor.abs().max() > 1.5:
+                depth = int(getattr(frame.format, "bytes", 2) or 2)
+                tensor = tensor / float(2 ** (8 * depth - 1))
+            chunks.append(tensor)
+    if not chunks:
+        raise ValueError("没解出任何音频帧")
+    waveform = torch.cat(chunks, dim=1)
+    if waveform.shape[0] > 2:
+        waveform = waveform.mean(dim=0, keepdim=True).repeat(2, 1)
+    return {"waveform": waveform.unsqueeze(0), "sample_rate": sample_rate}
+
+
+def merge_audio_batch(items: List[dict]) -> dict:
+    """多条 AUDIO 合成一个 batch（长度不同就补零到最后一条），给「歌曲」节点一次出两首用。"""
+    usable = [i for i in items if isinstance(i, dict) and torch.is_tensor(i.get("waveform"))]
+    if not usable:
+        raise ValueError("没有可合并的音频")
+    sample_rate = int(usable[0].get("sample_rate") or 44100)
+    waves = []
+    for item in usable:
+        wf = item["waveform"].detach().float().cpu()
+        if wf.ndim == 2:
+            wf = wf.unsqueeze(0)
+        if int(item.get("sample_rate") or sample_rate) != sample_rate:
+            # 采样率不一致就线性重采样，别把两条拼出变速怪音
+            target = int(wf.shape[-1] * sample_rate / int(item["sample_rate"]))
+            wf = torch.nn.functional.interpolate(wf, size=target, mode="linear", align_corners=False)
+        if wf.shape[1] == 1:
+            wf = wf.repeat(1, 2, 1)
+        waves.append(wf)
+    longest = max(int(w.shape[-1]) for w in waves)
+    padded = []
+    for w in waves:
+        if int(w.shape[-1]) < longest:
+            w = torch.nn.functional.pad(w, (0, longest - int(w.shape[-1])))
+        padded.append(w[:, :2, :])
+    return {"waveform": torch.cat(padded, dim=0), "sample_rate": sample_rate}
+
+
 # ---------------------------------------------------------------- 视频
 
 

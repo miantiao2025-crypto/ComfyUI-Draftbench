@@ -33,6 +33,7 @@ Requires ComfyUI 0.3.60+ (tested on 0.47.3 / torch 2.9 / cu130).
 | CaiZidong视觉工场 排版合成 / Composite | paste logo / product / text into layout boxes, export layered design file |
 | CaiZidong视觉工场 宫格拼图 / Grid | arrange many images into an N-cell grid, size fixed by the longest edge, transparent gaps |
 | CaiZidong视觉工场 上传 / Upload | PUT image / video / audio to Tencent COS, returns public URLs for `video_urls` |
+| CaiZidong视觉工场 RH 配置 / RH Config | 23 built-in RunningHub models (.ai / .cn, site auto-detected by key): pick one, get endpoint path + request-body template |
 
 Fine-grained per-line styling is written inline in the copy text, e.g. `[#C43E30]`, `[黑体]`, `[字号=48px]`, `[居中]` — put the caret on a line and pick from the panel.
 
@@ -42,7 +43,7 @@ MIT.
 
 ---
 
-十二个节点，一套 OpenAI 兼容接口，把「写提示词 → 写文案 → 出图 → 出视频 → 版式控制 → 导出设计稿 → 拼长图 → 排版合成 → 宫格拼图」串起来，中间还有预览节点可以暂存结果、版式框节点可以指定画面位置。所有节点共享同一个配置对象，密钥只填一次。
+十六个节点，一套 OpenAI 兼容接口（外加一个 RunningHub 内置清单），把「写提示词 → 写文案 → 出图 → 出视频 → 生成语音 / 歌曲 → 版式控制 → 导出设计稿 → 拼长图 → 排版合成 → 宫格拼图」串起来，中间还有预览节点可以暂存结果、版式框节点可以指定画面位置。所有节点共享同一个配置对象，密钥只填一次。
 
 | 节点 | 作用 | 输入媒体 | 输出 |
 | --- | --- | --- | --- |
@@ -58,8 +59,11 @@ MIT.
 | CaiZidong视觉工场 排版合成 | 把 logo / 产品图按版式坐标贴到底图上、把文案排进文字框，可导出分层设计稿 | 底图、版式 JSON、多路素材与透明蒙版、文案 | `IMAGE`、`STRING`、`STRING` |
 | CaiZidong视觉工场 宫格拼图 | 多张图自动排成 N 宫格，只按最长边定分辨率，留白与间距保持透明 | 多路图像、多路透明蒙版（可选） | `IMAGE`、`STRING` |
 | CaiZidong视觉工场 上传 | 把图 / 视频 / 音频传到腾讯云 COS，输出公网 URL | 图像、视频、音频、本地视频路径（可选） | `STRING`、`STRING` |
+| CaiZidong视觉工场 RH 配置 | 内置 23 个 RunningHub 模型（.ai / .cn 通用，站点按密钥自动识别），选定即给出接口路径与请求体模板；输出的接口配置可直接喂给图像 / 视频 / 语音 / 歌曲节点 | — | `API_CONFIG`、`STRING`、`STRING`、`STRING`、`STRING` |
+| CaiZidong视觉工场 语音 | 文字转语音（RH · Doubao 语音合成 2.0；普通配置走 OpenAI 兼容 /audio/speech），输出 ComfyUI 原生音频 | 接口配置、文本、模型名、音色、格式、采样率、语速 | `AUDIO`、`STRING` |
+| CaiZidong视觉工场 歌曲 | 歌词 + 风格生成歌曲（RH · Suno v5），一单 2 首 + 2 张封面 | 接口配置、歌名、歌词、风格、模型名 | `AUDIO`、`IMAGE`、`STRING` |
 
-当前版本 **2.11.0**。已在 ComfyUI 0.47.3（torch 2.9 / cu130）实测导入与全链路联调通过。
+当前版本 **2.26.0**。已在 ComfyUI 0.48.2（torch 2.9 / cu130）实测导入与全链路联调通过。
 
 把整个 `ComfyUI-Draftbench` 目录放进 `ComfyUI/custom_nodes/`，重启 ComfyUI。节点出现在右键菜单的 **CaiZidong视觉工场** 分类下。
 
@@ -82,7 +86,7 @@ MIT.
 
 **模型下拉（v2.16.0 / v2.17.0）**
 
-节点上有 `text_model` / `image_model` / `video_model` 三个下拉，一次把三类模型选好，生成节点留空「模型名」就用这里选的。生效顺序是**生成节点 > 配置节点 > 内置默认**：生成节点填了模型名就一直用它，配置节点同类选择只打一行日志说明被忽略。
+节点上有 `text_model` / `image_model` / `video_model` / `audio_model` 四个下拉，对应**文案 / 图像 / 视频 / 音频**四类模型，一次选好，生成节点留空「模型名」就用这里选的。生效顺序是**生成节点 > 配置节点 > 内置默认**：生成节点填了模型名就一直用它，配置节点同类选择只打一行日志说明被忽略。
 
 候选清单放在 `~/.draftbench/models.json`（第一次用到时自动生成，带说明字段），格式：
 
@@ -567,6 +571,92 @@ logo 贴上去带一块白板，不是合成节点的问题，是 ComfyUI 原生
 
 **注意**：这个节点是按 `上传目录 + 文件名` 存的，每次运行都会传一个新对象（文件名留空时按时间命名）。想让「同一份素材永远同一个地址、复跑不重复传」，用视频节点里的 `本地素材自动上传`（内部同样走 `ensure_object()` 的内容哈希 + HEAD 复用），或者给桶配一条生命周期规则定期清旧对象。
 
+## 节点 13：CaiZidong视觉工场 RH 配置
+
+RunningHub 的模型不是 OpenAI 兼容接口，而是「提交 → 轮询 → 取结果」的任务式，每家模型的请求体字段名还不一样（`aspectRatio` / `size` / `width+height` / `hd` 各写各的）。这个节点把**已经在别处跑通过的那 23 个模型**的完整配置内置进来，选一个就全部给你，不用再翻文档抄参数。
+
+**两个站点都支持（v2.24.0）**：`runninghub.ai` 和 `runninghub.cn` 的任务接口、19 个模型路径完全一致（2026-12-19 逐条实测），差别只有两处：① 密钥不通用；② 大模型清单不同（`.ai` 90 个、`.cn` 31 个）。节点上新增 `站点` 下拉，默认 **自动（按密钥识别）**：拿一个不存在的模型名去 `llm.<站点>/v1/chat/completions` 探一下，**404 说明这把密钥属于该站、401 说明不属于**——鉴权在模型校验之前，所以不生成内容、不扣额度，识别结果按密钥哈希缓存在 `~/.draftbench/rh_site.json`，之后直接复用。识别不明（超时 / 限流）先按 `.ai` 兜底；两站都明确拒绝则直接报错并说明原因。也可以手动指定站点。
+
+**输入**：`内置模型` 是 23 选 1，下拉按类型分组（`图像｜… · 模型名`）。`站点` 见上。`密钥` 留空则走密钥文件；`密钥文件`、`密钥名称`、`超时`、`重试`、`代理` 在「高级参数」里。
+
+**输出五个口**：
+
+| 输出 | 内容 |
+| --- | --- |
+| 接口配置 | `API_CONFIG`，地址按「站点 × 类型」自动配对：图像 / 视频 / 音频走站点主域（`.ai` / `.cn`），文本走该站的 `llm.<站点>/v1`；密钥按 `节点 > 密钥文件 > 环境变量` 解析 |
+| 模型名 | 如 `rh-hailuo-h3-i2v` |
+| 接口路径 | 如 `/minimax/hailuo-h3/image-to-video`（文本模型为空，走 `llm.<站点>/v1/chat/completions`） |
+| 模型类型 | 图像 / 视频 / 音频 / 文本 |
+| 参数模板 | 直接可照抄的 JSON：提交地址、请求头、请求体字段、轮询方式、可达画幅 / 档位 / 时长区间、备注 |
+
+**内置清单**（23 个，搬自实跑配置，不是照文档猜的）：
+
+- **图像 11**：GPT Image 2.0 文生 / 图生、2.5 Sunburst 文生 / 图生、2.6 Sunburst 文生 / 图生、悠船 v8.1 / v7 / Niji7、Seedream 5.5 文生 / 图生
+- **视频 6**：MiniMax-H3 文生 / 图生 / 参考生、万相 3.0 文生 / 图生 / 参考生
+- **音频 2**：Doubao 语音合成 2.0、Suno 自定义歌曲 v5
+- **文本 4**：GPT 6.2 Sol Saver、DeepSeek v4.1 Flash、Gemini 3.5 Flash、Qwen4 35B A3B
+
+**几个容易被上游拒的点，模板里已经写死了**：
+
+- 2.6 Sunburst 只用 `size`（像素），传 `aspectRatio` / `resolution` 会被拒；
+- Seedream 5.5 的档位是**大写** `1K / 1.5K / 2K`，且 `watermark` 别传（上游校验自相矛盾）；
+- 悠船只有 v8.1 认 `hd`，v7 / Niji7 传了直接 1007「参数 hd 不被支持」；
+- MiniMax-H3 只有 `768P` 和 `2K` 两档，没有 1080P / 4K，时长 5–15 秒；图生那条**不带 `ratio`**（比例由首帧决定）；
+- 万相 3.0 字段名不同：比例叫 `aspectRatio`、有声开关叫 `audio`、时长 5–45 秒；
+- Suno 的 `title` / `prompt`(歌词) / `tags`(风格) 三项都必填，一单固定出 2 首。
+
+**密钥成对**：这个节点把地址钉死在 `.runninghub.ai`（文本钉死在 `llm.runninghub.ai/v1`）。密钥文件里那条哪怕写的是 `.cn`，也只借用它的密钥、地址不跟着走——`.ai` 和 `.cn` 的密钥互不通用，混用只会拿到 401。
+
+**文本为什么换域名（v2.23.0）**：主站 `www.runninghub.ai` 只提供 `/openapi/v2` 任务式接口，**没有** `/chat/completions`；往那里发会被 nginx 直接判 401，看起来像密钥错，其实是路径不存在。大模型走另一台服务 `https://llm.runninghub.ai/v1/chat/completions`（同一个 `.ai` 密钥，OpenAI 协议），现在选文本模型时节点会自动把地址切成这个域名。
+
+**定位**：这是配置节点，只负责「把模型参数说清楚、把密钥和地址备好」。**从 v2.21.0 起，它输出的 `API_CONFIG` 会带一个协议标记**：图像生成 / 视频生成节点拿到后自动改走 RunningHub 的「提交 `/openapi/v2{path}` → 轮询 `/openapi/v2/query` → 取 `results[].url`」，不用另外配置。
+
+**怎么跑通（v2.21.0）**：
+
+1. 「RH 配置」选模型 → 「接口配置」接到「图像生成」或「视频生成」的 `api_config`；
+2. 生成节点的模型框留空即可（会自动用 RH 配置里选的模型；填了就以填的为准）；
+3. 比例 / 分辨率照常用「画幅」节点接进 `layout_ratio`、`resolution_in`（图像）或 `aspect_in`、`size_in`（视频），或者直接用面板上的下拉；
+4. 内容里的参考图 / 首帧 / 尾帧 / 音频会**自动传到 COS 换公网地址**（RunningHub 不收 base64），需要在 `~/.draftbench/cos.json` 配好桶 —— 没配会给出中文提示，不会白跑；也可以在「上传·媒体转地址」里先传好再填 URL；
+5. 提交后会按档位自动换算：图像 `1.0 → 1k、1.5 → 1.5k、2 → 2k、4 → 4k`，并按各模型上限夹紧（Seedream 5.5 / 悠船最高 2k）；视频 H3 只有 `768P / 2K`、万相最高 `1080p`，超出的档位自动降级并在日志里说明。
+
+**四类模型各指定一个（v2.26.0）**：面板下面是 `文案模型` / `图像模型` / `音频模型` / `视频模型` 四个下拉，默认都是「（不指定）」——不指定就按上面的「内置模型」走。指定了的话，一份「接口配置」就能同时喂文本、图像、视频、语音、歌曲五个节点：文本自动走 `llm.<站点>/v1`，其余三类走站点主域，节点里已经按类型分好，不用再摆四个 RH 配置。同一个类型里再想换模型，直接在生成节点上写模型名即可——**生成节点永远优先**，而且因为 RunningHub 是「路径即模型」，换了模型会连接口路径、站点地址一起换过去（写了个清单里没有的名字会提示一句、仍按原路径发）。
+
+**几条实跑经验**：RunningHub 一次只出一张图，图像节点 `n > 1` 会提交 n 次（按次计费）；「版式标记图」这一路 RH 没有对应字段，会提示后忽略；视频节点的「续跑任务号」不适用于 RH，会提示后按新任务提交。
+
+## 节点 14：CaiZidong视觉工场 语音
+
+把文字读成语音，两条路：
+- 接「RH 配置」→ RunningHub 的 **Doubao 语音合成 2.0**（`rh-doubao-tts-2.0`），用豆包的音色 id（`*_bigtts`）；
+- 接普通「配置」→ OpenAI 兼容的 **`POST /audio/speech`**（`gpt-4o-mini-tts` / `tts-1`），音色填 `alloy` / `nova` / `echo` 这类名字。
+
+| 参数 | 说明 |
+| --- | --- |
+| `api_config` | 接「RH 配置」，并在它上面选 `音频｜Doubao 语音合成 2.0` |
+| `text` | 要朗读的文字（多行） |
+| `model` | 留空就用 RH 配置里选的；填了以这里为准 |
+| `speaker` | 音色 id，默认 `zh_male_shaonianzixin_uranus_bigtts`；填错上游会回「音色不存在」 |
+| `format` | mp3 / wav / pcm / ogg_opus |
+| `sample_rate` | 采样率，默认 24000 |
+| `speech_rate` | 语速，0 原速，负数变慢 |
+
+**输出**：`音频` 是 ComfyUI 原生 `AUDIO`，直接接 **预览音频** / **保存音频** 就能听、能落盘；文件同时按 `保存路径`（默认 `api_audio/speech`）存进 output 目录。`说明` 里给文件路径、远端 URL 和时长。
+
+## 节点 15：CaiZidong视觉工场 歌曲
+
+按歌词 + 风格生成歌曲，只对接 RunningHub 的 **Suno 自定义歌曲 v5**（`rh-suno-custom-v5`）。
+
+| 参数 | 说明 |
+| --- | --- |
+| `api_config` | 接「RH 配置」，并在它上面选 `音频｜Suno 自定义歌曲 v5` |
+| `title` | 歌名，**必填** |
+| `lyrics` | 歌词，**必填**；用 `[Verse]` / `[Chorus]` 分段效果更稳 |
+| `tags` | 风格，**必填**，如 `pop, acoustic, female vocal, 90 bpm` |
+| `model` | 留空用 RH 配置里的模型 |
+
+**输出**：`音频` 是 batch=2（一单固定 2 首，长度不同时短的那条补零对齐）；`封面` 是 2 张图（没给就输出 8×8 占位黑图，线路不断）；`说明` 给两条文件路径与远端 URL。
+
+纯音乐也要写歌名和风格，歌词里放 `[Instrumental]` 就行。三项缺任何一项，节点会直接点名缺哪个，不会白发一次请求。
+
 ## 提示词里的 @ 素材（v1.5.0）
 
 文本生成、图像生成、视频生成三个节点的**提示词框原生支持 `@`**，不必再用单独的提示词节点。
@@ -753,6 +843,7 @@ ComfyUI 按**位置**序列化控件值，所以新参数一律追加在既有�
 - v1.5.14 → v1.5.15：新增**节点 8「CaiZidong视觉工场 长图拼接」**——把一张 N 连图沿竖缝切开再纵向拼成长图，纯本地 PIL 处理。`longimage.py` 里 `plan_cuts()` 先找「整列近背景色」的竖缝（严格 99.5%，不够再放宽到 90%，解决顶部横贯标题条把缝切成 97% 白的情况），再按「离等分点最近、同距离优先窄缝」分配给 `columns-1` 个分界，识别不到就按等分兜底并在 `info` 里写明。`stack_panels()` 支持统一宽度（0=中位数）、格间距、反向顺序。节点数由 7 变 8，下载面板扩展到两个节点共用（`draftbench_export.js` 改成按节点类型配格式表）。
 - v1.5.15 → v1.5.16：**预览面板改双路取数，解决「跑完还是显示『运行一次后在这里显示内容』」**。原来只靠执行事件里的 `onExecuted` 回调，一旦这条事件没送到（框架内部按 prompt 判过期、或页面刷新后面板重建），面板就永远停在默认提示。现在：① 节点执行后把面板数据（`text` / `draftbench_status` / `images`）落盘到 `.state/preview/<id>/ui.json`；② 新增只读路由 `GET /draftbench/preview_state?node_id=` 供前端回读；③ 前端除保留 `onExecuted`，再直接监听 `api` 的 `executed` 事件，并在节点创建时与每次 `execution_success` 后各回读一次，三条路都走同一个 `render()`，靠内部 signature 去重，重复渲染无副作用；④ 取文本 / 状态改成取列表**最后一项**（最新一次），避免 ui 数组被累积时显示到第一次的旧内容。刷新页面、重开工作流面板内容都还在。
 - v2.5.0 → v2.5.1：**修 RGBA 与 RGB 混接时的 cat 报错**。宫格拼图（v2.4.0 起输出 RGBA）接到提示词节点后，多路图像合并那一步会报 `Sizes of tensors must match except in dimension 0. Expected size 4 but got size 3`——原来只统一了宽高、没统一通道。`draftbench/media.py` 新增 `ensure_rgb()`（4 通道取前 3、1 通道复制成 3、其它补齐），提示词节点的图像与首尾帧、图像生成节点合并多路输入、版式框把底图排到素材前面，这三处都先过一遍再 cat。提示词节点的首尾帧输出也统一成 RGB 透传。`smoke_test.py` 增加「RGBA + RGB 混合输入」用例。
+- v2.19.3 → v2.20.0：**新增节点 13「CaiZidong视觉工场 RH 配置」——RunningHub 的 23 个模型一次内置**。RunningHub 不是 OpenAI 兼容接口，是「提交 `/openapi/v2{path}` → 轮询 `/openapi/v2/query` → `results[].url`」的任务式，而且每族模型的请求体字段名各不相同（2.0/2.5 用 `aspectRatio`+`resolution`、2.6 用 `size`、Seedream 5.5 用 `width`+`height`+大写档位、悠船用 `hd` 布尔、H3 用 `ratio`、万相用 `aspectRatio`+`audio`）。清单直接搬自「握日映画Studio」里已跑通的接入点（`providers/runninghub.js` 的送参规则 + `caps.js` 的实测能力表），不是照文档猜的：图像 11（GPT Image 2.0 / 2.5 / 2.6、悠船 v8.1 / v7 / Niji7、Seedream 5.5 各文生图生）、视频 6（MiniMax-H3 与万相 3.0 各文生 / 图生 / 参考生）、音频 2（Doubao TTS 2.0、Suno v5）、文本 4（GPT 6.2 Sol Saver / DeepSeek v4.1 Flash / Gemini 3.5 Flash / Qwen4 35B A3B）。节点输出「接口配置 / 模型名 / 接口路径 / 模型类型 / 参数模板」五个口，参数模板是一段可直接照抄的 JSON（提交地址、请求头、请求体字段、轮询方式、可达画幅与档位、时长区间、原生音频、踩坑备注）。地址钉死 `https://www.runninghub.ai`：密钥文件里那条即使写的是 `.cn` 也只借密钥、不改地址（两边密钥不通用）。`smoke_test.py` 遍历 23 条逐个构建并校验模板是合法 JSON，`loader_test.py` 节点数 13 → 14，`order_test.py` 白名单补 `show_template`。
 - v2.19.2 → v2.19.3：**「额度不够」不再伪装成权限错误**。实测网关在账户余额 / 透支上限不足时，返回的是 `HTTP 403：Access to model '…' is denied by policy 'Overdraft limit exceeded'`——看着像「没权限用这个模型」，很容易被当成参数错或模型选错，白折腾一轮降分辨率、换模型。现在 `http_api._quota_message()` 认这一类（仅 402 / 403，且必须命中 overdraft / insufficient quota / credit balance / billing / 欠费 / 余额不足 等词，并排除 rate limit，不会把「跑太快」误判成「没钱」），直接抛中文：说明是账户侧、降分辨率换模型重试都不会通、去控制台充值或提额、或换一条还有额度的密钥。`mock_test.py` 新增 `fake-quota` 用例。另说明：该网关没有可用的余额查询接口（`/account`、`/usage`、`/billing`、`/me`、`/balance` 全部 405），所以没法在提交前预检余额。
 - v2.19.1 → v2.19.2：**参数不兼容由节点自己兜住了，不再让你手动试**。真机二分实测发现：`MiniMax-H3-i2v` 只认 `ratio`（宽高比）+ `duration`（含 `seconds`、`generate_audio`），一旦带上 `size`（像素尺寸）或 `fps`（帧率），网关就把「这个字段我不认」统一报成那句 `No verified route supports the requested video parameters`——所以先前降到 1080p 也一样报错，问题根本不在分辨率。现在视频节点收到这句 400 会按顺序自动剔掉 `fps` → `size` 再各试一次（被拒的提交不建任务、不扣费，重试安全），剔到能过就用剔过的参数跑完；全剔完仍失败才抛中文错误，并在错误里注明「fps、size 已经自动去掉各试过」。`mock_test.py` 新增 `drop_params` 用例断言三次提交的字段递减与 `ratio` 保留。提示：走这类只认比例的模型时，最终分辨率由模型自己决定，节点发的 1920×1080 会被丢掉——要控像素尺寸得换支持 `size` 的模型。
 - v2.19.0 → v2.19.1：**网关那句「No verified route supports the requested video parameters」翻成人话，并且在花钱之前先预警**。视频节点提交前会按模型名查一张常见上限表（minimax / seedance / sora / veo / kling / wan / hailuo / vidu 都按 1080p 看），选了更高的档位就打一行日志提醒「大概率会被拒，先降 1080p 试通」；真被网关 400 拒了，抛出的中文错误会把这次发的模型、清晰度与实际像素、时长、宽高比、协议全列出来，并给三条改法（降档 / 换模型（生成节点的模型名优先于配置节点）/ 改标准时长、方舟系切「方舟 Seedance」）。表里没有的模型不拦，只按网关原始报错提示，免得误伤能跑通的模型。`mock_test.py` 新增「400 转译」用例。实测场景：MiniMax-H3-i2v + 2k（2560×1440）被网关拒，降到 1080p 可跑。
@@ -820,5 +911,14 @@ ComfyUI 按**位置**序列化控件值，所以新参数一律追加在既有�
 - v1.9.0 → v1.9.1：**素材记号按光标插入**。实机反馈两点：① 点缩略图是把 `@图1` 追加到提示词结尾，光标在哪都没用；② 光标停在版式框的「描述 / 正文」框里时，记号也该插进那个框。改法：`insertToken()` 先看 `document.activeElement` —— 是文本域（含 ComfyUI 版式框里那两个 Vue 文本框）就按它的 `selectionStart/End` 替换式插入并派发 `input` 让模型同步；是提示词框就插在光标处；都不在就插到上次记录的光标位置（`keyup/mouseup/click/select/input/blur` 五点记录）。缩略图仍用 `pointerdown + preventDefault`，所以点它不会把焦点从描述框抢走。
 - v1.8.0 → v1.9.0：**版式框也能接素材、@素材**。和提示词节点同一套写法，但落点不同：① 版式框新增 `image` 素材接点（前端 `SOCKET_GROUPS` 自动长第二、第三个），多路按序号合并成 batch；② 新增第 6 路输出 `images`（素材透传）——`@图1` 只是文字记号，真正把图送进模型的是这条线，要接到下游图像节点的 `image`，否则就是空指；③「提示词开头」里的 `@图N` 交给 `mentions.resolve_with_log` 规范化+按实际张数校验，`@image1` → `@图1`，`@图5` 但只接 2 张会在日志点名；④ 前端 `draftbench_prompt.js` 里把提示词控件名做成 `TEXT_WIDGET` 映射（版式框叫 `prompt_prefix`），缩略图条与 `@` 面板因此能挂到版式框上。新增 6 路输出放在末尾，旧工作流已连的 5 路序号不变。
 - v1.7.1 → v1.8.0：**排版合成补透明通道**。实机贴 logo 成白方块，根因是 ComfyUI 原生「加载图像」把图 `convert("RGB")`，alpha 全丢（另给一路 `MASK` = `1 - alpha`）。改动：① 合成节点新增 `alpha_mask`（MASK 输入），按 `alpha = 1 - mask` 一比一还原 PNG 透明；② 没蒙版时用新增的「去背景」+「去背景容差」兜底：`自动（按四角）` 从图像**边框**做连通填充，只抠连到边界的底色，被包住的大块白（白芯）保留、被包住的小洞（字缝，小于 0.15% 面积且不超过 48px 的部分）一并抠掉；`纯白` / `纯黑` 走全局抠。`alpha_from_mask` 顺手兼容 0~255 输入的归一化。测试新增 `check_composite_alpha`（蒙版还原 / 边界连通 / 白芯保留 / 小洞抠除 / 存盘保 alpha）。
+
+- v2.20.0 → v2.21.0：**图像 / 视频节点能直接跑 RunningHub 了**。新增 `draftbench/rh_client.py`（提交 `POST /openapi/v2{path}` → 轮询 `POST /openapi/v2/query` → 取 `results[].url`，失败把 `failedReason.reason/node_name` 翻成人话，超时报错里带 taskId），`APIConfig` 加 `protocol / rh_path / rh_kind / rh_model` 四个字段，RH 配置节点把自己的模型信息写进去。图像节点识别到 `protocol == runninghub` 就整段跳过 OpenAI 兼容流程，按族写请求体（2.6 用 `size`、2.0/2.5 用 `aspectRatio+resolution`、Seedream 用 `width+height+大写档位`、悠船用 `aspectRatio` 且只给 v8.1 发 `hd`），比例跟随「画幅 / 版式框」、「分辨率 1.0→1k … 4→4k」自动折算并按模型上限夹紧；视频节点同理（H3 只有 `768P/2K`、万相最高 `1080p`，超档自动降级；图生不带 `ratio`、参考生才带 `imageUrls/audioUrls`）。参考图 / 首帧 / 尾帧 / 音频自动传 COS 换公网地址（RunningHub 不收 base64），没配 COS 给中文提示而不是白跑。`tests/_rh_check.py` 用假 HTTP 服务把 13 项（各族请求体 + 提交轮询 + 失败信息 + n 次提交 + 视频落盘）逐个断言通过。
+
+- v2.21.0 → v2.22.0：**补上音频那一环——新增节点 14「语音」与节点 15「歌曲」**，两个都只对接 RunningHub，参数集互不重叠所以拆成两个（TTS 要音色 / 语速，Suno 要歌名 / 歌词 / 风格且三项必填；一单出 2 首 + 2 封面，输出端口也不同）。`draftbench/media.py` 新增 `audio_bytes_to_audio`（torchaudio 先试，这台机器的 torchaudio 需要 torchcodec 才能 load/save，不到位就退 av 解码，实测 44.1k 立体声 mp3 正常）与 `merge_audio_batch`（两首长度不同就补零对齐、采样率不同就线性重采样），输出是 ComfyUI 原生 `AUDIO`，可直接接「预览音频」「保存音频」。RH 配置节点现在把四类模型都写进 `cfg.models`（音频也记），语音 / 歌曲节点的模型框留空就用它。`rh_protocol_test.py` 13 → 20 项（语音请求体 / 音频解码 / 非 RH 拒绝 / 两首合成 / 封面 / 缺字段点名）。
+- v2.22.0 → v2.23.0：**修掉 RH 文本模型的 401**。RunningHub 把大模型单独放在 `https://llm.runninghub.ai/v1`（OpenAI 协议），主站 `www.runninghub.ai` 只有 `/openapi/v2` 任务式接口，**没有** `/chat/completions`——往主站发会被 nginx 直接判 401，看着像密钥错，其实是路径不存在（实测主站任意不存在的路径都回 401）。`rh_presets` 新增 `RH_LLM_BASE_URL` 与 `base_for(entry)`，RH 配置节点按类型自动配对地址（文本 → `llm.runninghub.ai/v1`，图像 / 视频 / 音频 → 主站），参数模板与启动日志同步换域名。`http_api` 新增 401 / 403 鉴权失败的定点提示：命中 `llm.runninghub.ai` 就提醒 `.ai`/`.cn` 密钥不通用并给出 `/v1/models` 核对方法，命中主站就直说「这里没有 /chat/completions」。四个文本模型在 `llm.runninghub.ai/v1/models`（共 90 个）里都存在，实测 `openai/gpt-6.2-sol-saver` 正常回 `pong`。
+- v2.25.0 → v2.26.0：**RH 配置节点改成四类各一个下拉**（文案 / 图像 / 音频 / 视频，默认「（不指定）」），一份「接口配置」能同时喂文本 / 图像 / 视频 / 语音 / 歌曲；文本自动走 llm 域名、其余走主域，生成节点用 h_client.resolve_for() 按类型取自己那一套。**生成节点上写的模型名永远优先**，且因为 RunningHub 是「路径即模型」，换名字会连接口路径一起换（APIConfig 新增 h_targets / h_site）。顺带修掉配置节点「自定义音频模型」不跟着下拉一起收起的问题。
+- v2.24.0 → v2.25.0：**配置节点补齐第四类「音频模型」，语音节点也能走普通配置**。配置节点下拉从三类变四类（文案 / 图像 / 视频 / 音频，	ext_model 的中文名也随之改成「文案模型」），语音、歌曲节点留空「模型名」时会吃到这里的「音频模型」；同时语音节点不再强制 RunningHub——接普通「配置」就走 OpenAI 兼容的 POST /audio/speech（音色填 lloy / 
+ova 这类，语速按百分比换算成 speed），旧工作流不受影响。
+- v2.23.0 → v2.24.0：**RH 配置节点支持 runninghub.cn 与 runninghub.ai，按密钥自动识别站点**。实测两站任务接口一致（19 个模型路径逐条探测都存在，空 body 都回 `field prompt is required`），差别只有密钥不通用 + 大模型清单不同（`.ai` 90 个 / `.cn` 31 个，`.cn` 没有 GPT 6.2 Sol Saver 与 Gemini 3.5 Flash）。新增 `draftbench/rh_site.py`：`SITES` 表（主域 + llm 域名）、`site_of_choice`、`detect_site`。识别手法是拿不存在的模型名打 `/v1/chat/completions`，**404 = 这把密钥属于该站，401 = 不属于**（鉴权在模型校验之前，不生成内容、不扣额度），结果按 `sha1(密钥)[:12]` 缓存在 `~/.draftbench/rh_site.json`。节点新增 `站点` 下拉（自动 / runninghub.ai / runninghub.cn）：自动识别不明时按 `.ai` 兜底，两站都拒绝则抛 `ConfigError` 说明原因；文本模型站间不通用时打提醒并列出该站可用的那几款。`rh_presets` 的 `base_for` 加了 `site` 参数，四个文本条目标注 `sites`。真机验证：`.ai` 密钥自动识别 → `llm.runninghub.ai/v1` 回「跑通」；`.cn` 密钥自动识别 → `llm.runninghub.cn/v1`（DeepSeek v4.1 Flash）回「跑通」；`.cn` 的图像地址正确拼成 `www.runninghub.cn/openapi/v2/seedream-v5.5/text-to-image`。`rh_protocol_test.py` 28 → 41 项（站点映射 / 地址配对 / 站间标注 / 识别四条分支 / 手动与自动站点的地址切换 / 失败拦截）。
 
 配置 / 文本 / 图像 / 视频 / 提示词这五个节点都遵循同一条约束：`INPUT_TYPES` 顶部有「控件顺序已冻结」注释，`tests/order_test.py` 会拦住任何插到 `advanced` 之前的改动。

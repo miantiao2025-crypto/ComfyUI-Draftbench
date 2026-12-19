@@ -188,6 +188,33 @@ def _quota_message(resp: requests.Response, original: str) -> str:
     )
 
 
+def _auth_message(status: int, url: str, original: str) -> str:
+    """401 / 403 鉴权失败翻成人话；踩过两次同一个坑，这里直接点名。"""
+    if status not in (401, 403):
+        return ""
+    low = (original or "").lower()
+    # 额度不足也是 403，但那类在 _quota_message 里已经先处理过
+    if "overdraft" in low or "额度" in low or "欠费" in low:
+        return ""
+    host = url.split("//", 1)[-1].split("/", 1)[0].lower()
+    if host.startswith("llm.runninghub."):
+        return (
+            f"RunningHub 大模型接口拒绝了这次请求（HTTP {status}）。"
+            "最常见是密钥站点不匹配：.ai 的密钥只能配 llm.runninghub.ai，.cn 的密钥只能配 llm.runninghub.cn，"
+            "两边不通用；其次是模型名不在这站的清单里（.ai 90 个、.cn 31 个，可用 GET /v1/models 核对）。"
+            "「RH 配置」节点默认会按密钥自动识别站点，识别错时可以手动指定。"
+            f"网关原文：{original}"
+        )
+    if host.endswith("runninghub.ai") or host.endswith("runninghub.cn"):
+        return (
+            f"RunningHub 主站拒绝了这次请求（HTTP {status}）。主站只有 /openapi/v2 任务式接口，"
+            "没有 /chat/completions —— 文本模型要走 llm.runninghub.ai/v1。"
+            "图像 / 视频 / 音频请用「CaiZidong视觉工场 RH 配置」节点，地址它会自动配对；"
+            f"另外 .ai 与 .cn 的密钥不通用。网关原文：{original}"
+        )
+    return ""
+
+
 def _sleep_backoff(cfg: APIConfig, attempt: int) -> None:
     time.sleep(min(20.0, 1.5 ** attempt))
 
@@ -226,6 +253,7 @@ def _send(session: requests.Session, cfg: APIConfig, method: str, url: str, **kw
         detail = _error_message(resp)
         raise APIError(
             _quota_message(resp, detail)
+            or _auth_message(resp.status_code, url, detail)
             or f"{method} {url} 返回 HTTP {resp.status_code}：{detail}",
             status=resp.status_code,
             body=_body_text(resp),
@@ -293,3 +321,23 @@ def download_bytes(session: requests.Session, cfg: APIConfig, url: str, max_mb: 
             raise APIError(f"下载 {url} 超过 {max_mb:.0f}MB 上限，已中止")
         chunks.append(chunk)
     return b"".join(chunks)
+
+def request_bytes(
+    session: requests.Session,
+    cfg: APIConfig,
+    method: str,
+    url: str,
+    payload: dict | None = None,
+    max_mb: float = 128.0,
+) -> bytes:
+    """请求一个直接返回二进制体的接口（如 /audio/speech 直接回音频），返回原始字节。"""
+    resp = _send(session, cfg, method, url, json=payload)
+    data = resp.content or b""
+    head = data[:300].lstrip()
+    if head[:1] in (b"{", b"[") and b"error" in head.lower():
+        raise APIError(f"{url} 返回了错误而不是音频：{_body_text(resp)}")
+    if len(data) > max_mb * 1024 * 1024:
+        raise APIError(f"{url} 返回体超过 {max_mb:.0f}MB 上限，已中止")
+    if not data:
+        raise APIError(f"{url} 返回了空内容")
+    return data

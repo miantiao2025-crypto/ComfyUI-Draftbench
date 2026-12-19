@@ -11,6 +11,9 @@ from .long_node import DraftbenchLongImageNode
 from .prompt_node import DraftbenchPromptNode
 from .preview_node import DraftbenchPreviewNode
 from .ratio_node import DraftbenchRatioNode
+from .rh_config_node import DraftbenchRHConfigNode
+from .song_node import DraftbenchSongNode
+from .speech_node import DraftbenchSpeechNode
 from .upload_node import DraftbenchUploadNode
 from .video_node import DraftbenchVideoNode
 
@@ -28,6 +31,9 @@ NODE_CLASS_MAPPINGS = {
     "DraftbenchGrid": DraftbenchGridNode,
     "DraftbenchUpload": DraftbenchUploadNode,
     "DraftbenchRatio": DraftbenchRatioNode,
+    "DraftbenchRHConfig": DraftbenchRHConfigNode,
+    "DraftbenchSpeech": DraftbenchSpeechNode,
+    "DraftbenchSong": DraftbenchSongNode,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -44,6 +50,9 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "DraftbenchGrid": "CaiZidong视觉工场 宫格拼图",
     "DraftbenchUpload": "CaiZidong视觉工场 上传·媒体转地址",
     "DraftbenchRatio": "CaiZidong视觉工场 画幅",
+    "DraftbenchRHConfig": "CaiZidong视觉工场 RH 配置",
+    "DraftbenchSpeech": "CaiZidong视觉工场 语音",
+    "DraftbenchSong": "CaiZidong视觉工场 歌曲",
 }
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]

@@ -24,6 +24,14 @@ TAIL_ALLOWED |= {"resolution_in", "aspect_in", "size_in"}
 # v2.16.0 起配置节点在末尾追加三类模型选择 + 三个自定义模型框
 TAIL_ALLOWED |= {"text_model", "image_model", "video_model",
                  "text_model_custom", "image_model_custom", "video_model_custom"}
+# v2.20.0 起 RH 配置节点在 advanced 之后追加密钥文件、Key名称与模板开关
+TAIL_ALLOWED |= {"api_key_file", "key_name", "show_template"}
+# v2.24.0 起 RH 配置节点末尾追加站点选择
+TAIL_ALLOWED |= {"site"}
+# v2.25.0 起配置节点末尾追加音频模型与自定义音频模型
+TAIL_ALLOWED |= {"audio_model", "audio_model_custom"}
+# v2.22.0 起语音 / 歌曲节点在 advanced 之后追加额外字段与保存路径
+TAIL_ALLOWED |= {"extra_body", "filename_prefix", "cover_prefix"}
 
 ok = True
 for name, cls in mod.NODE_CLASS_MAPPINGS.items():

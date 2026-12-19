@@ -13,11 +13,14 @@
 10. 排版合成：把素材按版式坐标贴到底图上，可导出分层设计稿
 11. 宫格拼图：多张图自动排成 N 宫格，只按最长边定分辨率，透明处可铺底色
 12. 画幅：一个宽高比 + 图像分辨率 / 视频清晰度，统一喂给图像与视频节点
+13. RH 配置：RunningHub（runninghub.ai）23 个模型内置清单，选定即给出接口路径与请求体模板
+14. 语音：文字转语音（RH · Doubao 语音合成 2.0），输出原生 AUDIO
+15. 歌曲：歌词 + 风格生成歌曲（RH · Suno v5），一单 2 首 + 2 张封面
 """
 
 from .nodes import NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS
 
-__version__ = "2.19.3"
+__version__ = "2.26.0"
 
 # 前端扩展：中文控件名 + 按模式折叠无关参数
 WEB_DIRECTORY = "./web"

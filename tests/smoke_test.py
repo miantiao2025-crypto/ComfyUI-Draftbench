@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib.util
 import inspect
 import io
+import json
 import os
 import sys
 
@@ -43,6 +44,9 @@ def check_schema(pkg):
         "DraftbenchComposite": ("IMAGE", "STRING", "STRING"),
         "DraftbenchGrid": ("IMAGE", "STRING"),
         "DraftbenchUpload": ("STRING", "STRING"),
+        "DraftbenchRHConfig": ("API_CONFIG", "STRING", "STRING", "STRING", "STRING"),
+        "DraftbenchSpeech": ("AUDIO", "STRING"),
+        "DraftbenchSong": ("AUDIO", "IMAGE", "STRING"),
     }
     for name, returns in expected.items():
         cls = pkg.NODE_CLASS_MAPPINGS[name]
@@ -64,6 +68,28 @@ def check_schema(pkg):
     assert "layout_ratio" in inspect.signature(pkg.NODE_CLASS_MAPPINGS["DraftbenchImage"].generate).parameters, \
         "generate 没有接住 layout_ratio"
     print("  [ok] 版式框宽高比接入点（STRING · forceInput → generate）")
+
+    # v2.20.0：RH 配置节点内置 RunningHub 清单——23 条全都能解析，且模板是合法 JSON
+    rh_cls = pkg.NODE_CLASS_MAPPINGS["DraftbenchRHConfig"]
+    rh_opts = rh_cls.INPUT_TYPES()["required"]["rh_model"][1]["options"]
+    assert len(rh_opts) == 23, f"RunningHub 内置模型应为 23 条，实际 {len(rh_opts)}"
+    rh = rh_cls()
+    kinds = set()
+    for one in rh_opts:
+        cfg, model, path, kind_cn, template = rh.build(one, api_key="sk-smoke-test", site="runninghub.ai")
+        # v2.23.0：文本走 llm.runninghub.ai/v1，其余走主站 openapi/v2
+        want_base = "https://llm.runninghub.ai/v1" if kind_cn == "文本" else "https://www.runninghub.ai"
+        assert cfg.base_url == want_base, (kind_cn, cfg.base_url)
+        if kind_cn == "文本":
+            assert cfg.url("/chat/completions") == "https://llm.runninghub.ai/v1/chat/completions", cfg.url("/chat/completions")
+        assert model and kind_cn, (model, kind_cn)
+        assert path.startswith("/") or path == "", f"{model} 的接口路径不对：{path}"
+        kinds.add(kind_cn)
+        payload = json.loads(template)
+        assert payload["模型"] == model and payload["请求体"], payload.keys()
+        assert "提交" in payload, f"{model} 模板缺提交说明"
+    assert kinds == {"图像", "视频", "音频", "文本"}, f"四类应齐全，实际 {kinds}"
+    print(f"  [ok] RH 配置（内置 23 个模型 · 四类齐全 · 模板均为合法 JSON）")
 
     # v2.14.0：画幅节点的分辨率 / 清晰度也走纯接入点
     optional = pkg.NODE_CLASS_MAPPINGS["DraftbenchImage"].INPUT_TYPES()["optional"]
